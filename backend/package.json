@@ -9,7 +9,9 @@
     "migrate": "node src/scripts/migrate.js",
     "migrate:optional": "node src/scripts/migrate-optional.js",
     "build:frontend": "npm run migrate:optional && npm --prefix ../frontend install --include=dev && npm --prefix ../frontend run build && node src/scripts/sync-frontend-build.js",
-    "build": "npm run build:frontend"
+    "build": "npm run build:frontend",
+    "test": "node --test",
+    "migrate:clinical": "node src/scripts/migrate-clinical-documents.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -22,6 +24,7 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "mysql2": "^3.12.0",
+    "pdfkit": "0.17.2",
     "zod": "^3.24.1"
   },
   "devDependencies": {

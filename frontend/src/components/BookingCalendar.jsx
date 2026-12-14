@@ -1,20 +1,21 @@
 import dayjs from "dayjs";
 import "dayjs/locale/pt-br";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { publicApi } from "../api/publicApi";
 
-dayjs.locale("pt-br");
-
-const weekdayLabels = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
+const locale = "pt-br";
+const weekdayLabels = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const emptyForm = { patientName: "", email: "", phone: "" };
+const idle = { type: "", message: "" };
 
 function buildMonthGrid(month) {
-  const start = month.startOf("month").startOf("week");
-  const end = month.endOf("month").endOf("week");
+  const firstOfMonth = month.startOf("month");
+  const lastOfMonth = month.endOf("month");
+  const start = firstOfMonth.subtract(firstOfMonth.day(), "day");
+  const end = lastOfMonth.add(6 - lastOfMonth.day(), "day");
   const dates = [];
-  let cursor = start;
-  while (cursor.isBefore(end) || cursor.isSame(end, "day")) {
+  for (let cursor = start; !cursor.isAfter(end, "day"); cursor = cursor.add(1, "day")) {
     dates.push(cursor);
-    cursor = cursor.add(1, "day");
   }
   return dates;
 }
@@ -23,201 +24,154 @@ export function BookingCalendar() {
   const today = dayjs().startOf("day");
   const [visibleMonth, setVisibleMonth] = useState(today.startOf("month"));
   const [selectedDate, setSelectedDate] = useState(today.format("YYYY-MM-DD"));
-  const [slots, setSlots] = useState([]);
+  const [availability, setAvailability] = useState({ date: "", state: "loading", slots: [] });
   const [selectedSlot, setSelectedSlot] = useState("");
-  const [loadingSlots, setLoadingSlots] = useState(false);
-  const [status, setStatus] = useState({ type: "", message: "" });
-  const [form, setForm] = useState({
-    patientName: "",
-    email: "",
-    phone: "",
-    notes: ""
-  });
-
+  const [review, setReview] = useState(false);
+  const [status, setStatus] = useState(idle);
+  const [retry, setRetry] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const submitting = useRef(false);
+  const [form, setForm] = useState(emptyForm);
   const days = useMemo(() => buildMonthGrid(visibleMonth), [visibleMonth]);
+  const dateLabel = dayjs(selectedDate).locale(locale).format("DD [de] MMMM");
+  const loading = availability.date !== selectedDate || availability.state === "loading";
+  const availabilityError = !loading && availability.state === "error";
+  const slots = loading ? [] : availability.slots;
+  const canConfirm = !loading && slots.some((slot) => slot.isAvailable && slot.startTime === selectedSlot);
 
   useEffect(() => {
     let active = true;
-    async function fetchSlots() {
-      setLoadingSlots(true);
-      setSelectedSlot("");
-      try {
-        const data = await publicApi.getSlots(selectedDate);
-        if (!active) return;
-        setSlots(data);
-      } catch (error) {
-        if (!active) return;
-        setSlots([]);
-        setStatus({ type: "error", message: error.message });
-      } finally {
-        if (active) {
-          setLoadingSlots(false);
-        }
-      }
-    }
-    fetchSlots();
-    return () => {
-      active = false;
-    };
-  }, [selectedDate]);
+    setAvailability({ date: selectedDate, state: "loading", slots: [] });
+    publicApi.getSlots(selectedDate).then(
+      (slots) => { if (active) setAvailability({ date: selectedDate, state: "ready", slots }); },
+      () => { if (active) setAvailability({ date: selectedDate, state: "error", slots: [] }); }
+    );
+    return () => { active = false; };
+  }, [selectedDate, retry]);
+
+  function selectDate(date) {
+    setReview(false);
+    setSelectedSlot("");
+    setStatus(idle);
+    setSelectedDate(date);
+  }
+
+  function changeMonth(offset) {
+    const month = visibleMonth.add(offset, "month");
+    setVisibleMonth(month);
+    selectDate((month.isSame(today, "month") ? today : month.startOf("month")).format("YYYY-MM-DD"));
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!selectedSlot) {
-      setStatus({ type: "error", message: "Selecione um horario disponivel." });
-      return;
-    }
-
+    if (!canConfirm || submitting.current || !review) return;
+    submitting.current = true;
+    setSaving(true);
+    setStatus(idle);
     try {
       const appointment = await publicApi.createAppointment({
         ...form,
         date: selectedDate,
         startTime: selectedSlot
       });
-      const infoParts = [];
-      if (appointment.googleCalendarStatus === "created") {
-        infoParts.push("Evento criado no Google Agenda.");
-      }
-      if (appointment.whatsappStatus === "sent") {
-        infoParts.push("Detalhes enviados no WhatsApp.");
-      }
-      if (appointment.meetLink) {
-        infoParts.push(`Link Meet: ${appointment.meetLink}`);
-      }
-      setStatus({
-        type: "success",
-        message: `Agendamento realizado com sucesso. ${infoParts.join(" ")}`
-      });
-      setForm({ patientName: "", email: "", phone: "", notes: "" });
+      const details = [];
+      if (appointment.googleCalendarStatus === "created") details.push("Evento criado no Google Agenda.");
+      if (appointment.whatsappStatus === "sent") details.push("Detalhes enviados no WhatsApp.");
+      let meetLink;
+      try {
+        const url = new URL(appointment.meetLink);
+        if (url.origin === "https://meet.google.com") meetLink = url.href;
+      } catch { /* Uma consulta pode não ter link. */ }
+      setStatus({ type: "success", message: ["Agendamento registrado.", ...details].join(" "), meetLink });
+      setForm(emptyForm);
+      setReview(false);
       setSelectedSlot("");
-      const data = await publicApi.getSlots(selectedDate);
-      setSlots(data);
+      setRetry((value) => value + 1);
     } catch (error) {
-      setStatus({ type: "error", message: error.message });
+      setReview(false);
+      setStatus({ type: "error", message: error.status === 409
+        ? "Esse horário não está mais disponível. Escolha outro: seus dados foram mantidos."
+        : "Não foi possível verificar o resultado. Confira a disponibilidade antes de tentar novamente; seus dados foram mantidos." });
+      setSelectedSlot("");
+      setRetry((value) => value + 1);
+    } finally {
+      submitting.current = false;
+      setSaving(false);
     }
   }
 
   return (
-    <section id="agendamento" className="section section-highlight">
+    <section id="agendamento" className="section section-highlight" aria-labelledby="booking-title">
       <div className="container">
         <div className="section-header">
           <p className="overline">Agendamento</p>
-          <h2>Escolha o melhor horario para seu atendimento</h2>
+          <h2 id="booking-title">Encontre um horário</h2>
+          <p>Escolha uma data e veja os horários disponíveis para atendimento.</p>
         </div>
-
         <div className="booking-layout">
           <article className="panel">
+            <h3 className="step-title"><span aria-hidden="true">01</span> Escolha uma data</h3>
             <div className="calendar-head">
-              <button
-                className="btn btn-ghost"
-                type="button"
-                onClick={() => setVisibleMonth((prev) => prev.subtract(1, "month"))}
-              >
-                Anterior
-              </button>
-              <strong>{visibleMonth.format("MMMM [de] YYYY")}</strong>
-              <button
-                className="btn btn-ghost"
-                type="button"
-                onClick={() => setVisibleMonth((prev) => prev.add(1, "month"))}
-              >
-                Proximo
-              </button>
+              <button className="btn btn-ghost month-btn" type="button" aria-label="Mês anterior" disabled={saving || !visibleMonth.isAfter(today, "month")} onClick={() => changeMonth(-1)}>‹</button>
+              <strong aria-live="polite">{visibleMonth.locale(locale).format("MMMM [de] YYYY")}</strong>
+              <button className="btn btn-ghost month-btn" type="button" aria-label="Próximo mês" disabled={saving} onClick={() => changeMonth(1)}>›</button>
             </div>
-
             <div className="calendar-grid">
-              {weekdayLabels.map((day) => (
-                <div key={day} className="weekday">
-                  {day}
-                </div>
-              ))}
+              {weekdayLabels.map((day) => <div key={day} className="weekday" aria-hidden="true">{day}</div>)}
               {days.map((date) => {
                 const iso = date.format("YYYY-MM-DD");
-                const isCurrentMonth = date.month() === visibleMonth.month();
-                const isDisabled = date.isBefore(today);
-                const isSelected = iso === selectedDate;
-                return (
-                  <button
-                    key={iso}
-                    type="button"
-                    className={`day-btn ${isSelected ? "selected" : ""}`}
-                    disabled={!isCurrentMonth || isDisabled}
-                    onClick={() => setSelectedDate(iso)}
-                  >
-                    {date.format("DD")}
-                  </button>
-                );
+                const isCurrentMonth = date.isSame(visibleMonth, "month");
+                const isSelected = isCurrentMonth && iso === selectedDate;
+                return <button key={iso} type="button"
+                  className={`day-btn ${isSelected ? "selected" : ""}`}
+                  aria-label={date.locale(locale).format("dddd, D [de] MMMM [de] YYYY")}
+                  aria-pressed={isSelected}
+                  disabled={saving || !isCurrentMonth || date.isBefore(today, "day")}
+                  onClick={() => selectDate(iso)}>{date.format("D")}</button>;
               })}
             </div>
           </article>
-
           <article className="panel">
-            <p className="slot-title">
-              Horarios em {dayjs(selectedDate).format("DD/MM/YYYY")}
+            <h3 className="step-title"><span aria-hidden="true">01</span> Escolha um horário</h3>
+            <p className="slot-title">{dateLabel}</p>
+            <p role="status" className="booking-hint">
+              {loading ? "Buscando horários…" : availabilityError ? "Não foi possível consultar a agenda." :
+                !slots.some((slot) => slot.isAvailable) ? "Não há horários disponíveis nesta data." : "Selecione um horário para preencher seus dados."}
             </p>
-            {loadingSlots ? <p>Carregando horarios...</p> : null}
-            {!loadingSlots && slots.length === 0 ? (
-              <p>Sem horarios disponiveis para esta data.</p>
-            ) : null}
+            {availabilityError && <button className="btn btn-ghost" type="button" onClick={() => setRetry((value) => value + 1)}>Tentar novamente</button>}
             <div className="slot-grid">
-              {slots.map((slot) => (
-                <button
-                  key={slot.startTime}
-                  type="button"
-                  className={`slot-btn ${
-                    selectedSlot === slot.startTime ? "selected" : ""
-                  }`}
-                  disabled={!slot.isAvailable}
-                  onClick={() => setSelectedSlot(slot.startTime)}
-                >
-                  {slot.startTime}
-                </button>
-              ))}
+              {slots.map((slot) => <button key={slot.startTime} type="button"
+                className={`slot-btn ${selectedSlot === slot.startTime ? "selected" : ""}`}
+                aria-pressed={selectedSlot === slot.startTime}
+                disabled={!slot.isAvailable || saving}
+                onClick={() => { setSelectedSlot(slot.startTime); setStatus(idle); setReview(false); }}>{slot.startTime}</button>)}
             </div>
-
-            <form className="booking-form" onSubmit={handleSubmit}>
-              <input
-                type="text"
-                placeholder="Nome completo"
-                value={form.patientName}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, patientName: event.target.value }))
-                }
-                required
-              />
-              <input
-                type="email"
-                placeholder="Email"
-                value={form.email}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, email: event.target.value }))
-                }
-                required
-              />
-              <input
-                type="tel"
-                placeholder="Telefone"
-                value={form.phone}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, phone: event.target.value }))
-                }
-                required
-              />
-              <textarea
-                placeholder="Observacoes (opcional)"
-                value={form.notes}
-                onChange={(event) =>
-                  setForm((prev) => ({ ...prev, notes: event.target.value }))
-                }
-                rows={4}
-              />
-              <button className="btn btn-primary" type="submit">
-                Confirmar agendamento
-              </button>
-            </form>
-            {status.message ? (
-              <p className={`status-msg ${status.type}`}>{status.message}</p>
-            ) : null}
+            {canConfirm && (
+              <form className="booking-form" onSubmit={(event) => {
+                if (review) return handleSubmit(event);
+                event.preventDefault();
+                setReview(true);
+              }}>
+                <h3>{review ? "3. Revise o agendamento" : "2. Informe seu contato"}</h3>
+                {review ? <>
+                  <p>{dateLabel}, às {selectedSlot}</p>
+                  <p className="booking-contact-summary">{form.patientName} · {form.email} · {form.phone}</p>
+                  <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Enviando…" : "Enviar agendamento"}</button>
+                  <button className="btn btn-ghost" type="button" disabled={saving} onClick={() => setReview(false)}>Editar contato</button>
+                </> : <>
+                <p className="booking-hint">Use apenas seus dados de contato. Não é necessário informar o motivo da consulta.</p>
+                <label>Nome completo<input autoComplete="name" name="patientName" value={form.patientName} minLength={3} required disabled={saving} onChange={(event) => setForm({ ...form, patientName: event.target.value })} /></label>
+                <label>E-mail<input type="email" autoComplete="email" name="email" value={form.email} required disabled={saving} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+                <label>Telefone<input type="tel" minLength={8} autoComplete="tel" name="phone" value={form.phone} required disabled={saving} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
+                <button className="btn btn-primary" type="submit">Revisar agendamento</button>
+                </>}
+              </form>
+            )}
+            <div role="status" aria-atomic="true">
+              {status.message && <p className={`status-msg ${status.type}`}>{status.message}
+                {status.meetLink && <> <a href={status.meetLink} target="_blank" rel="noopener noreferrer">Abrir no Google Meet</a></>}
+              </p>}
+            </div>
           </article>
         </div>
       </div>

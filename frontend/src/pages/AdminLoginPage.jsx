@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export function AdminLoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const from = useLocation().state?.from;
   const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -15,7 +16,7 @@ export function AdminLoginPage() {
     setError("");
     try {
       await login(form.email, form.password);
-      navigate("/admin");
+      navigate(from === "/profissional" ? from : "/admin", { replace: true });
     } catch (loginError) {
       setError(loginError.message);
     } finally {
@@ -30,13 +31,17 @@ export function AdminLoginPage() {
         <h1>Entrar</h1>
         <input
           type="email"
-          placeholder="Email"
+          aria-label="E-mail"
+          autoComplete="username"
+          placeholder="E-mail"
           value={form.email}
           onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
           required
         />
         <input
           type="password"
+          aria-label="Senha"
+          autoComplete="current-password"
           placeholder="Senha"
           value={form.password}
           onChange={(event) => setForm((prev) => ({ ...prev, password: event.target.value }))}

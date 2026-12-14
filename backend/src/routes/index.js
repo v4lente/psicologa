@@ -5,6 +5,8 @@ import { appointmentRoutes } from "../modules/appointments/appointments.routes.j
 import { contentRoutes } from "../modules/content/content.routes.js";
 import { integrationsRoutes } from "../modules/integrations/integrations.routes.js";
 
+import { createClinicalRoutes } from "../modules/clinical-documents/clinical.routes.js";
+
 const router = Router();
 
 router.use(authRoutes);
@@ -12,5 +14,6 @@ router.use(availabilityRoutes);
 router.use(appointmentRoutes);
 router.use(contentRoutes);
 router.use(integrationsRoutes);
+router.use(createClinicalRoutes());
 
 export { router };

@@ -51,6 +51,9 @@ export async function ensureAdminUser() {
     return;
   }
 
+  if (env.nodeEnv === "production" && (!process.env.ADMIN_PASSWORD || env.adminPassword.length < 14 || env.adminPassword === "admin123")) {
+    throw new Error("Configure uma senha única e forte antes de provisionar o administrador.");
+  }
   const passwordHash = await bcrypt.hash(env.adminPassword, 10);
 
   await db.query(

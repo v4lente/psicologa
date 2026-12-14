@@ -64,7 +64,7 @@ export function AdminIntegrationsPanel({ token }) {
 
   return (
     <section className="admin-card">
-      <h3>Integracoes</h3>
+      <h3>Integrações</h3>
 
       {callbackState.google === "connected" ? (
         <p className="status-msg success">

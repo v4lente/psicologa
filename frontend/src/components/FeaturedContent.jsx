@@ -3,14 +3,14 @@ export function FeaturedContent({ contents }) {
     <section id="conteudos" className="section">
       <div className="container">
         <div className="section-header">
-          <p className="overline">Conteudos</p>
-          <h2>Destaques para leitura</h2>
+          <p className="overline">Conteúdos</p>
+          <h2>Leituras e reflexões</h2>
         </div>
         <div className="cards-grid">
           {contents.length === 0 && (
             <article className="card">
-              <h3>Sem conteudos publicados</h3>
-              <p>Publique novos materiais no painel administrativo.</p>
+              <h3>Ainda não há conteúdos publicados</h3>
+              <p>Volte em outro momento para acompanhar novos textos.</p>
             </article>
           )}
           {contents.map((content) => (

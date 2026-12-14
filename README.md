@@ -204,3 +204,32 @@ Aplicacao atual:
 - Hero: `logo-full.svg`
 - Footer/Favicon: `logo-mark.svg`
 - SEO social: `og-image.svg` via `og:image` e `twitter:image`
+
+## V2 | Site e área profissional (homologação)
+
+A V2 está separada da V1. A página clínica mantém a agenda pública e o painel administrativo; **/para-psicologos** mostra uma demonstração fictícia, e **/profissional** abre a área autenticada. Não há catálogo, aplicação ou correção de testes nesta versão.
+
+### Homologar
+
+1. Rode a V2 em um endereço separado, com **banco, chave de sessão e integração Google/WhatsApp próprios**. Use somente dados fictícios; mantenha os provedores de mensagens desativados durante a homologação.
+2. Instale as dependências com `npm ci` no frontend e no backend. Prepare a base conforme os passos acima, configure o admin inicial com uma senha forte e execute em `backend/`: `npm run migrate:clinical`. Essa migração cria somente as quatro tabelas do módulo de laudos; não depende do automigrate e não é executada pelo build.
+3. Depois de verificar o registro profissional, habilite a conta já cadastrada. Exemplo para uma conta e um CRP fictícios (substitua após verificação; não grave senhas no SQL):
+   ```sql
+   INSERT INTO clinical_profiles (owner_id, crp)
+   SELECT id, '00/00000' FROM users
+   WHERE email = 'profissional@example.test' AND role = 'admin';
+   ```
+4. Gere `CLINICAL_ENCRYPTION_KEY` com `openssl rand -base64 32`, guarde-a em um gerenciador de segredos e configure `CLINICAL_DOCUMENTS_ENABLED=true` apenas no ambiente em homologação. Por padrão as rotas clínicas estão desabilitadas. Se for fornecido um retrato aprovado, hospede-o no mesmo domínio e configure `VITE_THAIS_PORTRAIT_URL`; sem esse arquivo mostramos a marca da clínica.
+5. Exercite com dados fictícios: criar caso, preencher as seis seções, salvar, finalizar, baixar PDF, importar o arquivo assinado e guardar comprovante. Verifique histórico, isolamento entre duas contas e comportamento no celular.
+
+### O que o fluxo comprova
+
+- A versão final é congelada e seu PDF fica armazenado separadamente da cópia assinada e do comprovante. A correção cria outra versão; não edita o PDF anterior. As operações clínicas relevantes ficam registradas com autor, versão e data.
+- A profissional assina fora da plataforma (gov.br, se aceito pelo destinatário, ou certificado adequado), valida e **registra manualmente** a conferência. O servidor checa formato/tamanho, impede carregar o original sem alteração como assinado e conserva o hash. Isso **não** verifica automaticamente a assinatura, nem prova que dois PDFs têm o mesmo conteúdo; cabe à profissional conferir ambos. Os arquivos não são exibidos inline.
+- Esta versão registra o comprovante; não envia laudos, não disponibiliza portal do destinatário e não registra recebimento só porque um arquivo foi baixado.
+- Laudos, PDFs e comprovantes são cifrados com AES-256-GCM e vinculados ao caso/versão. Isso não certifica conformidade LGPD. Antes de dados reais: homologar guarda, permissões, recuperação da chave e restauração, sessão/MFA, resposta a incidentes, política de retenção e revisão do fluxo com a responsável técnica. A autenticação atual é herdada do painel e o módulo exige perfil profissional explicitamente provisionado.
+
+### Verificar e trocar de versão
+
+- `npm --prefix backend test` e `npm --prefix frontend run build`. Com frontend local na 5173, `python qa/v2-smoke.py` usa Chromium via Playwright e intercepta a API para validar o fluxo sem gravar dados.
+- Antes de trocar o domínio que atende pacientes: testar o backup e a restauração da V1, homologar a V2 e preparar configuração de produção separadamente. Fazer a virada em janela controlada, preservar a referência e o artefato da V1 e prever retorno do tráfego à V1 sem excluir o banco da V2. Após a virada, não aceitar gravações simultâneas nas duas agendas. Não apagar dados históricos nem rodar migração em produção automaticamente.

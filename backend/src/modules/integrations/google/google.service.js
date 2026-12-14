@@ -370,16 +370,10 @@ export async function createGoogleCalendarEventForAppointment(appointment) {
 
   const calendarApi = google.calendar({ version: "v3", auth: oauthClient });
   const eventPayload = {
-    summary: `Sessao psicologica - ${appointment.patientName}`,
-    description: [
-      "Agendamento realizado pelo site.",
-      `Paciente: ${appointment.patientName}`,
-      `Email: ${appointment.email}`,
-      `Telefone: ${appointment.phone}`,
-      appointment.notes ? `Observacoes: ${appointment.notes}` : null
-    ]
-      .filter(Boolean)
-      .join("\n"),
+    summary: "Atendimento reservado",
+    visibility: "private",
+    guestsCanInviteOthers: false,
+    guestsCanSeeOtherGuests: false,
     start: {
       dateTime: `${appointment.date}T${appointment.startTime}:00`,
       timeZone: env.googleTimezone

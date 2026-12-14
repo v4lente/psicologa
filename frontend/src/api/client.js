@@ -1,6 +1,6 @@
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
-export async function apiRequest(path, { method = "GET", token, body, query } = {}) {
+export async function apiRequest(path, { method = "GET", token, body, query, raw = false, download = false, headers = {} } = {}) {
   const isAbsoluteApiUrl = /^https?:\/\//i.test(API_URL);
   const base = API_URL.endsWith("/") ? API_URL.slice(0, -1) : API_URL;
   const finalPath = path.startsWith("/") ? path : `/${path}`;
@@ -19,18 +19,22 @@ export async function apiRequest(path, { method = "GET", token, body, query } = 
   const response = await fetch(url.toString(), {
     method,
     headers: {
-      "Content-Type": "application/json",
+      ...(body ? { "Content-Type": raw ? "application/pdf" : "application/json" } : {}),
+      ...headers,
       ...(token ? { Authorization: `Bearer ${token}` } : {})
     },
-    body: body ? JSON.stringify(body) : undefined
+    body: body ? (raw ? body : JSON.stringify(body)) : undefined,
+    ...(token ? { cache: "no-store" } : {})
   });
 
+  if (download && response.ok) return response.blob();
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
+  let data;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
 
   if (!response.ok) {
     const message = data?.error || "Falha na requisicao";
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: response.status });
   }
 
   return data;

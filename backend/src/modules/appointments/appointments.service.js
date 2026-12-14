@@ -13,7 +13,7 @@ export async function createAppointment(payload) {
       payload.patientName,
       payload.email,
       payload.phone,
-      payload.notes,
+      null,
       payload.date,
       payload.startTime,
       slot.endTime
@@ -25,7 +25,6 @@ export async function createAppointment(payload) {
     patientName: payload.patientName,
     email: payload.email,
     phone: payload.phone,
-    notes: payload.notes,
     date: payload.date,
     startTime: payload.startTime,
     endTime: slot.endTime
@@ -66,11 +65,6 @@ export async function createAppointment(payload) {
     };
   }
 
-  const integrationErrors = [googleResult.error, whatsappResult.error]
-    .filter(Boolean)
-    .join(" | ")
-    .slice(0, 1000);
-
   await db.query(
     `
       UPDATE appointments
@@ -90,7 +84,7 @@ export async function createAppointment(payload) {
       googleResult.status,
       whatsappResult.messageId,
       whatsappResult.status,
-      integrationErrors || null,
+      [googleResult.status === "failed" ? "Falha no calendário." : "", whatsappResult.status === "failed" ? "Falha na notificação." : ""].filter(Boolean).join(" ") || null,
       result.insertId
     ]
   );

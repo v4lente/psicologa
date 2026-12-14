@@ -1,0 +1,30 @@
+.professional { background: #fff9f2; color: #2f1c34; min-height: 100dvh; padding: 1.15rem 0 3rem; }
+.professional .pro-wrap { max-width: 1170px; width: calc(100% - 2rem); margin: auto; }
+.professional .pro-top { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 2rem; }
+.professional .pro-top a { text-decoration: underline; text-underline-offset: .2em; }
+.professional .pro-hero, .professional .pro-editor { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1rem, 3vw, 2.5rem); align-items: start; }
+.professional .pro-hero { align-items: center; min-height: 31rem; }
+.professional .pro-hero h1 { font-size: clamp(2.6rem, 6vw, 5rem); line-height: 1; margin: .6rem 0 1.15rem; }
+.professional .pro-eyebrow { color: #79204c; font-size: .82rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.professional .pro-hero .btn { margin-top: 1rem; }
+.professional .pro-paper, .professional .pro-panel, .professional .pro-flow article { background: #fff; border: 1px solid #d9c6d4; border-radius: 1rem; padding: clamp(1rem, 3vw, 1.7rem); min-width: 0; }
+.professional .pro-paper { border-top: .45rem solid #731e56; box-shadow: 0 12px 35px #51224512; overflow-wrap: anywhere; }
+.professional .pro-paper h3 { color: #542551; margin-top: 1rem; }
+.professional .pro-flow { display: grid; grid-template-columns: repeat(3,1fr); gap: .75rem; margin: 2rem 0; }
+.professional .pro-badge { display: inline-block; font-size: .85rem; padding: .28rem .62rem; color: #245745; background: #e6f3ed; border-radius: 999px; }
+.professional .pro-section { margin-block: 1.25rem; }
+.professional .pro-case-list { display: grid; gap: .5rem; margin: .8rem 0 1.5rem; }
+.professional .pro-case-list button { display: flex; gap: .9rem; justify-content: space-between; align-items: center; text-align: left; overflow-wrap: anywhere; }
+.professional form label { display: grid; gap: .3rem; margin-bottom: .9rem; font-weight: 700; }
+.professional input, .professional textarea { border: 1px solid #9d8099; border-radius: .55rem; background: white; color: #2f1c34; padding: .55rem; width: 100%; }
+.professional input[type="checkbox"] { width: 1.2rem; height: 1.2rem; flex-shrink: 0; }
+.professional .pro-check { display: flex; align-items: flex-start; font-weight: 500; }
+.professional .pro-topline, .professional .pro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .75rem 0; }
+.professional .pro-paper p { white-space: pre-wrap; }
+.professional .pro-status { font-weight: 700; }
+.professional .pro-version { padding: .7rem 0; border-bottom: 1px solid #d9c6d4; }
+.professional .pro-version:last-child { border: 0; }
+@media (max-width: 760px) {
+  .professional .pro-hero, .professional .pro-editor, .professional .pro-flow { grid-template-columns: 1fr; }
+  .professional .pro-hero { min-height: auto; }
+}

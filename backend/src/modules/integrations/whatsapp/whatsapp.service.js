@@ -12,12 +12,11 @@ function normalizePhone(phone) {
   return `${env.whatsappDefaultCountryCode}${digits}`;
 }
 
-function buildMessageBody({ patientName, date, startTime, meetLink }) {
+function buildMessageBody({ date, startTime, meetLink }) {
   const lines = [
-    `Oi ${patientName}, seu agendamento foi confirmado.`,
+    "Olá! Seu horário foi registrado.",
     `Data: ${date}`,
-    `Horario: ${startTime}`,
-    "Profissional: Thais Coletto (CRP 07/34396)"
+    `Horário: ${startTime}`
   ];
   if (meetLink) {
     lines.push(`Link Google Meet: ${meetLink}`);

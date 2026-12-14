@@ -1,21 +1,19 @@
+import { Link } from "react-router-dom";
+
 export function Header() {
   return (
     <header className="site-header">
+      <a className="skip-link" href="#conteudo-principal">Pular para o conteúdo</a>
       <div className="container header-inner">
-        <a className="brand" href="#inicio" aria-label="Inicio - Thais Coletto Psicologa">
-          <img
-            className="brand-image"
-            src="/brand/logo-horizontal.svg"
-            alt="Logo Thais Coletto Psicologa"
-            width="340"
-            height="88"
-          />
+        <a className="brand" href="#inicio">
+          <img src="/brand/logo-mark.svg" alt="" width="44" height="36" />
+          <span>Thais Coletto <small>Psicóloga</small></span>
         </a>
-        <nav className="top-nav">
-          <a href="#agendamento">Agendamento</a>
-          <a href="#conteudos">Conteudos</a>
-          <a href="#contato">Contato</a>
-          <a href="/admin/login">Admin</a>
+        <nav className="top-nav" aria-label="Navegação principal">
+          <a href="#sobre">Sobre</a>
+          <a href="#conteudos">Conteúdos</a>
+          <Link to="/para-psicologos">Para psicólogos</Link>
+          <a href="#agendamento" className="nav-booking">Agendar</a>
         </nav>
       </div>
     </header>

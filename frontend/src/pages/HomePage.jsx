@@ -10,7 +10,7 @@ export function HomePage() {
   const [contents, setContents] = useState([]);
 
   useEffect(() => {
-    document.title = "Thais Coletto | Psicologa";
+    document.title = "Thais Coletto | Psicóloga";
     let active = true;
     async function load() {
       try {
@@ -29,10 +29,17 @@ export function HomePage() {
   }, []);
 
   return (
-    <div>
+    <div className="public-site">
       <Header />
-      <main>
+      <main id="conteudo-principal" tabIndex={-1}>
         <Hero />
+        <section id="sobre" className="section" aria-labelledby="about-title">
+          <div className="container section-header">
+            <p className="overline">Sobre a profissional</p>
+            <h2 id="about-title">Thais Coletto</h2>
+            <p>Psicóloga · CRP 07/34396. Atua com psicoterapia e avaliação psicológica.</p>
+          </div>
+        </section>
         <BookingCalendar />
         <FeaturedContent contents={contents} />
       </main>

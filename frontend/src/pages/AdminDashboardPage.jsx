@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AdminAppointmentsTable } from "../components/AdminAppointmentsTable";
 import { AdminAvailabilityManager } from "../components/AdminAvailabilityManager";
 import { AdminContentManager } from "../components/AdminContentManager";
@@ -9,8 +9,8 @@ import { useAuth } from "../context/AuthContext";
 const tabs = [
   { id: "appointments", label: "Agendamentos" },
   { id: "availability", label: "Disponibilidade" },
-  { id: "content", label: "Conteudos" },
-  { id: "integrations", label: "Integracoes" }
+  { id: "content", label: "Conteúdos" },
+  { id: "settings", label: "Configurações" }
 ];
 
 export function AdminDashboardPage() {
@@ -18,7 +18,7 @@ export function AdminDashboardPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const initialTab = useMemo(() => {
-    const tab = searchParams.get("tab");
+    const tab = searchParams.get("tab") === "integrations" ? "settings" : searchParams.get("tab");
     return tabs.some((item) => item.id === tab) ? tab : "appointments";
   }, [searchParams]);
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -42,9 +42,10 @@ export function AdminDashboardPage() {
             <p className="overline">Painel administrativo</p>
             <h1>Ola, {user?.name || "Admin"}</h1>
           </div>
-          <button className="btn btn-ghost" type="button" onClick={logout}>
-            Sair
-          </button>
+          <div className="admin-header-actions">
+            <Link className="btn btn-primary" to="/profissional">Área profissional</Link>
+            <button className="btn btn-ghost" type="button" onClick={logout}>Sair</button>
+          </div>
         </header>
 
         <div className="tabs">
@@ -63,7 +64,7 @@ export function AdminDashboardPage() {
         {activeTab === "appointments" ? <AdminAppointmentsTable token={token} /> : null}
         {activeTab === "availability" ? <AdminAvailabilityManager token={token} /> : null}
         {activeTab === "content" ? <AdminContentManager token={token} /> : null}
-        {activeTab === "integrations" ? <AdminIntegrationsPanel token={token} /> : null}
+        {activeTab === "settings" ? <AdminIntegrationsPanel token={token} /> : null}
       </section>
     </main>
   );
