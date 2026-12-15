@@ -57,6 +57,10 @@ export const env = {
   portal: process.env.PATIENT_PORTAL_ENABLED === "true",
   templates: process.env.TEMPLATES_ENABLED === "true",
   nodeEnv: process.env.NODE_ENV || "development",
+  trustedProxies: (process.env.TRUSTED_PROXIES || "")
+    .split(",")
+    .map((proxy) => proxy.trim())
+    .filter(Boolean),
   port: Number(
     process.env.PORT || process.env.APP_PORT || process.env.HOSTINGER_PORT || 3000
   ),

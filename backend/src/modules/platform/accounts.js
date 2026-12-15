@@ -57,15 +57,23 @@ const limiter = rateLimit({
 });
 function mailer() {
   const { SMTP_HOST, SMTP_PORT = "465", SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env;
+  const required = ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"];
+  const missing = required.filter((name) => !process.env[name]?.trim());
+  if (missing.length) console.warn("smtp_config_missing", missing.join(", "));
   check(
-    SMTP_HOST && SMTP_FROM && SMTP_USER && SMTP_PASSWORD,
+    !missing.length,
     "Configure o envio de e-mail antes de convidar.",
     503
   );
+  const port = Number(SMTP_PORT);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.warn("smtp_port_invalid");
+    check(false, "Confira a porta SMTP.", 503);
+  }
   const transport = nodemailer.createTransport({
     host: SMTP_HOST,
-    port: Number(SMTP_PORT),
-    secure: SMTP_PORT === "465",
+    port,
+    secure: port === 465,
     requireTLS: true,
     auth: { user: SMTP_USER, pass: SMTP_PASSWORD }
   });
@@ -75,16 +83,26 @@ async function sendLink(to, purpose, value) {
   const { transport, from } = mailer();
   const path = purpose === "patient" ? "/paciente/ativar" : "/conta/ativar";
   const url = new URL(path, env.frontendOriginPrimary);
-  check(env.nodeEnv !== "production" || url.protocol === "https:", "Configure HTTPS.", 503);
+  if (env.nodeEnv === "production" && url.protocol !== "https:") {
+    console.warn("account_link_requires_https");
+    check(false, "Configure HTTPS.", 503);
+  }
   url.hash = value;
-  await transport.sendMail({
-    to,
-    from,
-    subject: "Acesso à sua conta",
-    text:
-      "Para continuar, abra o link de uso único em até 30 minutos. Se não solicitou o acesso, ignore esta mensagem.\n" +
-      url.href
-  });
+  try {
+    await transport.sendMail({
+      to,
+      from,
+      subject: "Acesso à sua conta",
+      text:
+        "Para continuar, abra o link de uso único em até 30 minutos. Se não solicitou o acesso, ignore esta mensagem.\n" +
+        url.href
+    });
+  } catch (error) {
+    const code = /^[A-Z][A-Z0-9_]{1,39}$/.test(error?.code || "") ? error.code : "UNKNOWN";
+    const status = Number.isInteger(error?.responseCode) ? error.responseCode : undefined;
+    console.warn("smtp_send_failed", { code, status });
+    throw error;
+  }
 }
 export async function notifyRelease(patient, actor) {
   if (process.env.PORTAL_NOTIFY !== "true") return;

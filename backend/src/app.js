@@ -23,6 +23,8 @@ const hasFrontendBuild = Boolean(frontendDistPath);
 
 export const app = express();
 
+if (env.trustedProxies.length) app.set("trust proxy", env.trustedProxies);
+
 app.use(
   cors({
     origin: env.frontendOrigin.split(",").map((origin) => origin.trim()),

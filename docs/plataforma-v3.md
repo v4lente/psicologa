@@ -18,11 +18,14 @@ Use uma instância isolada com e-mails e cadastros fictícios. Os comandos desta
 | `PATIENT_PORTAL_ENABLED` | `true` habilita convites de pacientes, liberação de laudos e portal. |
 | `CLINICAL_ENCRYPTION_KEY` | 32 bytes em Base64, obrigatória na V3. Protege também os cadastros clínicos, o segundo fator e os modelos. Guarde a chave fora da base. |
 | `NODE_ENV`, `FRONTEND_ORIGIN` | Em produção, use `production` e as origens HTTPS exatas separadas por vírgula, sem barra final. A primeira recebe os links de ativação. |
+| `TRUSTED_PROXIES` | Endereços ou redes dos proxies reversos verificados, separados por vírgula. Use `loopback` para um proxy que se conecta localmente. Deixe vazio quando o Express recebe conexões diretas. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Servidor e remetente verificados para convites e recuperação. Porta 465 com TLS direto ou 587 com STARTTLS. |
 | `PORTAL_NOTIFY` | Opcional, padrão `false`. Com `true`, envia um aviso genérico por e-mail ao liberar uma versão para conta ativa. Não anexa documentos. Falha de envio não desfaz a liberação. |
 | `AUTO_MIGRATE` | Recomenda-se `false` após preparar a base. Mantenha as credenciais de migração separadas das usadas pela aplicação. |
 
 ## Operação
+
+Na recuperação de senha, a resposta HTTP 202 é a mesma para todas as contas. Consulte os logs de execução para diagnosticar o envio. `smtp_config_missing` informa os nomes das variáveis ausentes. `smtp_port_invalid` indica a porta inválida, `account_link_requires_https` indica que o primeiro endereço em `FRONTEND_ORIGIN` precisa usar HTTPS em produção, e `smtp_send_failed` mostra o código do erro do SMTP.
 
 - **Equipe** — um administrador confere o CRP e o e-mail antes de convidar o profissional. Pode reenviar um convite pendente ou suspender uma conta profissional. O perfil administrativo sozinho não dá acesso a fichas. A conta da agenda pública acumula as duas funções.
 - **Modelos globais** — crie o modelo e use apenas exemplos fictícios. Abra Campos personalizados, adicione cada variável e insira-a no texto pelo menu Inserir campo. As seis seções mantêm sua ordem. O cabeçalho e o rodapé se repetem. Revise a prévia A4 e salve a versão. Publicar permite escolher a equipe toda ou profissionais específicos. Editar cria outra versão. Arquivar encerra a distribuição. Cópias privadas e laudos anteriores permanecem independentes.
