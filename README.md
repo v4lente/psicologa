@@ -77,6 +77,18 @@ Configuracao sugerida na Hostinger (app Express):
 - Arquivo de entrada (campo da tela de deploy): `index.js`
 - O `npm run build` roda migracao, build do frontend e copia o resultado para `backend/public`.
 
+### Primeira ativação da área clínica na Hostinger
+
+O comando `npm run build:activate-workspace` foi preparado para uma agenda com as cinco tabelas iniciais e uma única conta administradora. Ele compila o frontend e aplica as migrações de laudos, plataforma e prontuário na mesma implantação.
+
+1. Exporte um backup SQL pelo phpMyAdmin e reserve uma janela sem gravações. Alterações de estrutura no MySQL podem ficar parcialmente aplicadas se houver falha.
+2. Na configuração da nova implantação, selecione `npm run build:activate-workspace`. Use a raiz `backend` e a entrada `index.js`. Configure `ADMIN_EMAIL` com o e-mail da conta administradora existente e `CLINICAL_OWNER_CRP` com o CRP verificado no formato região/número.
+3. Configure `CLINICAL_ENCRYPTION_KEY` com 32 bytes em Base64. Gere a chave uma vez com `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"` se a clínica ainda não tiver uma. Guarde a chave com segurança também fora da Hostinger, pois a restauração dos dados criptografados depende dela.
+4. Use `PLATFORM_V3=true` e `CLINICAL_WORKSPACE_ENABLED=true` na mesma implantação que aplica as migrações. Se o painel reiniciar a versão anterior ao salvar as variáveis, o site pode ficar indisponível até a conclusão da implantação. Use também `CLINICAL_DOCUMENTS_ENABLED=true` para laudos e `TEMPLATES_ENABLED=true` para a biblioteca de modelos de laudo.
+5. Confira `/api/health` com `bootstrap.ready=true` e `/api/auth/session` com `features.workspace=true`. Entre em `/profissional/area` e conclua a configuração do autenticador no primeiro acesso. Volte o comando de construção para `npm run build:frontend` e remova a variável temporária `CLINICAL_OWNER_CRP`.
+
+Se a migração falhar após criar tabelas, consulte o log da implantação e confira o estado do banco antes de prosseguir. Para bancos que já passaram pela migração da plataforma, siga as etapas da [área de trabalho e prontuário](docs/plataforma-v4.md).
+
 Notas importantes para evitar erro 503:
 
 - Nao use `src/app.js` como entrada (esse arquivo nao inicia o servidor HTTP).
