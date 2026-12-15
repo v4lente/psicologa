@@ -56,8 +56,8 @@ async function documentsFor(owner, patientId, conn) {
     ),'%Y-%m-%d') AS date,r.released_at AS released
     FROM clinical_cases c JOIN clinical_report_versions v ON v.case_id=c.id AND v.version=c.current_version
     LEFT JOIN clinical_report_releases r ON r.case_id=c.id AND r.version=v.version AND r.revoked_at IS NULL
-    WHERE c.owner_id=? AND c.patient_id IS NOT NULL
-    AND EXISTS (SELECT 1 FROM patient_professionals p WHERE p.owner_id=c.owner_id AND p.patient_id=c.patient_id)`, [owner], conn);
+    WHERE c.owner_id=? AND (c.patient_id IS NULL
+    OR EXISTS (SELECT 1 FROM patient_professionals p WHERE p.owner_id=c.owner_id AND p.patient_id=c.patient_id))`, [owner], conn);
   const attachments = patientId ? await rows(`SELECT id,patient_id AS patientId,appointment_id AS appointmentId,
     TIMESTAMPDIFF(MICROSECOND,'1970-01-01',created_at)/1000000 AS created,metadata
     FROM clinical_attachments WHERE owner_id=? AND patient_id=?`, [owner, patientId], conn) : [];

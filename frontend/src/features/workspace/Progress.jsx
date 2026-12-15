@@ -2,9 +2,9 @@ import { useState } from "react";
 import { FilePenLine, LockKeyhole } from "lucide-react";
 import { Notice } from "../../ui/DesignSystem";
 import Editor from "../platform/Editor";
-import { blankDoc, builtInTemplates, dateLabel, docText, id, replace, today } from "./demo";
+import { blankDoc, builtInTemplates, dateLabel, docText, id, today } from "./records";
 import { workspaceApi } from "./remote";
-import { Button, Dialog, SectionHeading, useDemo } from "./shared";
+import { Button, Dialog, SectionHeading, useWorkspace } from "./shared";
 
 export function newProgress({ patientId, appointment, author, template = builtInTemplates[0] }) {
   return {
@@ -37,7 +37,7 @@ export function ProgressContent({ record }) {
 }
 
 export function ProgressEditor({ record, change, saveRecord, archived = false }) {
-  const { data, open, busy, error } = useDemo();
+  const { data, open, busy, error } = useWorkspace();
   const [feedback, setFeedback] = useState("");
   const [confirm, setConfirm] = useState(false);
   const standalone = !record.appointmentId;
@@ -130,17 +130,7 @@ export function ProgressEditor({ record, change, saveRecord, archived = false })
 }
 
 export function storeProgress(save, record, finalized) {
-  return save((data) => {
-    const current = data.progress.find(({ id }) => id === record.id);
-    if (current?.finalized || data.patients.find(({ id }) => id === record.patientId)?.archived) return data;
-    return {
-      ...data,
-      progress: replace(data.progress, {
-        ...record, created: current?.created || today(), finalized,
-        ...(finalized && { finalizedOn: new Date().toISOString() })
-      })
-    };
-  }, {
+  return save({
     url: workspaceApi + "/progress/" + record.id, method: "PUT",
     body: { ...record, revision: record.revision || 0, finalized }
   });

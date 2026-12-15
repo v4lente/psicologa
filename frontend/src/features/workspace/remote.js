@@ -11,7 +11,7 @@ function readUrl(path) {
   return workspaceApi;
 }
 
-export function useRemoteWorkspace(enabled, path) {
+export function useRemoteWorkspace(path) {
   const url = readUrl(path);
   const urlRef = useRef(url);
   urlRef.current = url;
@@ -36,24 +36,19 @@ export function useRemoteWorkspace(enabled, path) {
     }
   }
   useEffect(() => {
-    if (!enabled) return;
     setError("");
     refresh();
     return () => { request.current += 1; };
-  }, [enabled, url]);
+  }, [url]);
 
-  async function save(update, action) {
-    if (!action) {
-      setError("Esta operação não está disponível neste ambiente.");
-      return false;
-    }
+  async function save(action) {
     saving.current += 1;
     setBusy(true);
     setError("");
     try {
       const response = await api(action.url, action.body, action.method);
-      if (action.local) {
-        setSnapshot((current) => current?.url === url ? { url, data: update(current.data, response) } : current);
+      if (action.update) {
+        setSnapshot((current) => current?.url === url ? { url, data: action.update(current.data, response) } : current);
       } else {
         await refresh();
       }
@@ -74,13 +69,9 @@ export function useRemoteWorkspace(enabled, path) {
   };
 }
 
-export async function savePatient(save, patient, edit = false) {
-  const method = edit ? "PUT" : "POST";
-  return save((data) => ({
-    ...data,
-    patients: edit ? data.patients.map((item) => item.id === patient.id ? patient : item) : [...data.patients, patient]
-  }), {
-    url: "/professional/patients" + (edit ? "/" + patient.id : ""), method,
+export async function savePatient(save, patient) {
+  return save({
+    url: "/professional/patients",
     body: {
       ...patient, socialName: patient.social, status: patient.careStatus || "active",
       start: patient.start || "", end: patient.end || ""

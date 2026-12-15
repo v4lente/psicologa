@@ -5,8 +5,8 @@ import {
   Paperclip, Phone, Search, Star, Target, TriangleAlert
 } from "lucide-react";
 import { EmptyState } from "../../ui/DesignSystem";
-import { dateLabel, docText, isPending, ordered, root, today } from "./demo";
-import { Button, CalendarGrid, DateNavigation, SectionHeading, statusInfo, Switcher, useDemo } from "./shared";
+import { dateLabel, docText, isPending, ordered, root, today } from "./records";
+import { Button, CalendarGrid, DateNavigation, SectionHeading, statusInfo, Switcher, useWorkspace } from "./shared";
 
 const styles = {
   progress: ["Evolução finalizada", FilePenLine, "green"],
@@ -68,7 +68,7 @@ function EventIcon({ type }) {
 }
 
 function EventRow({ event, compact = false }) {
-  const { open } = useDemo();
+  const { open } = useWorkspace();
   const [label] = styles[event.type];
   const supporting = event.group === "appointment" ? event.mode + " · " + event.minutes + " min" : label;
   const contents = <><span><strong>{event.title}</strong><small>{supporting}</small></span><ChevronRight aria-hidden="true" /></>;
@@ -112,7 +112,7 @@ const filters = [
 const normalize = (text) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export function Timeline({ patient, compact = false, current }) {
-  const { data, open } = useDemo();
+  const { data, open } = useWorkspace();
   const [date, setDate] = useState(today);
   const [selected, setSelected] = useState("");
   const [filter, setFilter] = useState("all");

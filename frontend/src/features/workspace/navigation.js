@@ -1,6 +1,7 @@
-export const workspacePath = "/profissional/v4";
+export const workspacePath = "/profissional/area";
 export const evolutionTemplatesPath = workspacePath + "/modelos";
+export const reportEditorPath = "/profissional/laudos";
 
 export function canOpenWorkspace(user, features) {
-  return features.platform ? user?.roles?.includes("professional") : user?.role === "admin";
+  return Boolean(features.platform && features.workspace && user?.roles?.includes("professional"));
 }

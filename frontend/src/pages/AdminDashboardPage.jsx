@@ -1,13 +1,14 @@
 import { useEffect } from "react";
-import { CalendarDays, Clock3, FileText, NotebookPen, Settings2 } from "lucide-react";
-import { WorkspaceHeader } from "../ui/DesignSystem";
+import { CalendarDays, Clock3, NotebookPen, Settings2 } from "lucide-react";
 import { Botanical } from "../ui/Botanical";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { AdminAppointmentsTable } from "../components/AdminAppointmentsTable";
 import { AdminAvailabilityManager } from "../components/AdminAvailabilityManager";
 import { AdminContentManager } from "../components/AdminContentManager";
 import { AdminIntegrationsPanel } from "../components/AdminIntegrationsPanel";
 import { useAuth } from "../context/AuthContext";
+import { canOpenWorkspace, workspacePath } from "../features/workspace/navigation";
+import { ProfessionalLayout } from "../features/workspace/ProfessionalLayout";
 
 const tabs = [
   { id: "appointments", label: "Agendamentos", icon: CalendarDays },
@@ -21,8 +22,10 @@ export function AdminDashboardPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const tab = searchParams.get("tab") === "integrations" ? "settings" : searchParams.get("tab");
+  const integrated = canOpenWorkspace(user, features);
   const allowed = tabs.filter(
-    (t) => !features.platform || user.roles.includes(t.id === "content" ? "admin" : "professional")
+    (t) => !(integrated && t.id === "appointments") &&
+      (!features.platform || user.roles.includes(t.id === "content" ? "admin" : "professional"))
   );
   const current = allowed.find((item) => item.id === tab) || allowed[0];
   const activeTab = current.id;
@@ -31,6 +34,8 @@ export function AdminDashboardPage() {
     document.title = current.label + " | Administração";
   }, [current]);
 
+  if (integrated && (!tab || tab === "appointments")) return <Navigate to={workspacePath + "/agenda"} replace />;
+
   function handleTabChange(tabId) {
     const next = new URLSearchParams(searchParams.toString());
     next.set("tab", tabId);
@@ -38,10 +43,9 @@ export function AdminDashboardPage() {
   }
 
   return (
-    <>
-      <WorkspaceHeader />
-      <main id="workspace" tabIndex={-1}>
-        <header className="welcome">
+    <ProfessionalLayout>
+      <main id="workspace" tabIndex={-1} className={integrated ? "v4-main" : undefined}>
+        {integrated ? <h1 className="v4-page-heading">{current.label}</h1> : <header className="welcome">
           <div className="container">
             <Botanical />
             <div className="welcome-copy">
@@ -55,7 +59,8 @@ export function AdminDashboardPage() {
               </p>
             </div>
           </div>
-        </header>
+        </header>}
+        {!integrated && (
         <nav className="tabs" aria-label="Painel administrativo">
           <div className="container">
             {allowed.map((tab) => (
@@ -68,11 +73,9 @@ export function AdminDashboardPage() {
                 <tab.icon /> {tab.label}
               </button>
             ))}
-            <Link className="btn btn-text" to="/para-psicologos">
-              <FileText /> Para psicólogos
-            </Link>
           </div>
         </nav>
+        )}
         <div className="container workspace-body">
           {activeTab === "appointments" ? (
             <AdminAppointmentsTable token={token} onConfigure={() => handleTabChange("availability")} />
@@ -82,6 +85,6 @@ export function AdminDashboardPage() {
           {activeTab === "settings" ? <AdminIntegrationsPanel token={token} /> : null}
         </div>
       </main>
-    </>
+    </ProfessionalLayout>
   );
 }

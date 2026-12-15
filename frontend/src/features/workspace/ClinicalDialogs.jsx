@@ -1,16 +1,17 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Notice } from "../../ui/DesignSystem";
 import { download } from "../platform/shared";
 import { AppointmentRow } from "./Agenda";
-import { id, ordered, dateLabel, replace, root, today } from "./demo";
+import { id, ordered, dateLabel, root, today } from "./records";
+import { reportEditorPath } from "./navigation";
 import { StandaloneDraft } from "./Patients";
 import { newProgress, ProgressContent } from "./Progress";
 import { workspaceApi } from "./remote";
-import { ActionLink, Button, Dialog, useDemo } from "./shared";
+import { ActionLink, Button, Dialog, useWorkspace } from "./shared";
 
 function SaveForm({ children, onSave, label }) {
-  const { error, busy } = useDemo();
+  const { error, busy } = useWorkspace();
   return (
     <form className="stack" onSubmit={(event) => {
       event.preventDefault();
@@ -25,19 +26,14 @@ function SaveForm({ children, onSave, label }) {
 }
 
 function Addendum({ record, close }) {
-  const { save, author } = useDemo();
+  const { save, author } = useWorkspace();
   const [addendumId] = useState(id);
   return (
     <Dialog title="Registrar adendo" close={close}>
       <p>O adendo será incluído na evolução de {dateLabel(record.date)}.</p>
       <SaveForm label="Salvar adendo" onSave={async ({ text }) => {
         const addendum = { id: addendumId, text, author, created: new Date().toISOString() };
-        if (await save((data) => ({
-          ...data,
-          progress: data.progress.map((progress) => progress.id === record.id ? {
-            ...progress, addenda: [...progress.addenda, addendum]
-          } : progress)
-        }), { url: workspaceApi + "/progress/" + record.id + "/addenda", body: addendum })) close();
+        if (await save({ url: workspaceApi + "/progress/" + record.id + "/addenda", body: addendum })) close();
       }}>
         <label>Adendo<textarea name="text" rows={6} maxLength={5000} required /></label>
       </SaveForm>
@@ -46,7 +42,7 @@ function Addendum({ record, close }) {
 }
 
 function ViewProgress({ record: original, close }) {
-  const { data, open } = useDemo();
+  const { data, open } = useWorkspace();
   const all = ordered(data.progress.filter(({ patientId }) => patientId === original.patientId));
   const [current, setCurrent] = useState(original.id);
   const index = all.findIndex(({ id }) => id === current);
@@ -73,11 +69,11 @@ function ViewProgress({ record: original, close }) {
 }
 
 function ViewDocument({ document: initial, close }) {
-  const { data, save, error, live } = useDemo();
+  const { data, error } = useWorkspace();
+  const { pathname } = useLocation();
   const [downloadError, setDownloadError] = useState("");
   const document = data.documents.find(({ id }) => id === initial.id) || initial;
   const patient = data.patients.find(({ id }) => id === document.patientId);
-  const next = { "Aguardando assinatura": "Assinado", Assinado: "Disponibilizado" }[document.status];
   return (
     <Dialog title={document.title} close={close}>
       <Notice>{error || downloadError}</Notice>
@@ -85,7 +81,9 @@ function ViewDocument({ document: initial, close }) {
       <div><span className="badge">{document.status}</span></div>
       {document.text && <p className="v4-prose">{document.text}</p>}
       {document.report && (
-        <div><ActionLink to={"/profissional?case=" + document.id} target="_blank" rel="noreferrer">Abrir laudo e versões</ActionLink></div>
+        <div><ActionLink to={reportEditorPath + "?case=" + document.id}
+          target={pathname.startsWith(root + "/atendimento/") ? "_blank" : undefined}
+          rel="noreferrer" onClick={close}>Abrir laudo e versões</ActionLink></div>
       )}
       {document.attachment && (
         <div><Button onClick={async () => {
@@ -97,25 +95,19 @@ function ViewDocument({ document: initial, close }) {
           }
         }}>Baixar PDF</Button></div>
       )}
-      {!live && next && !patient.archived && (
-        <div><Button onClick={() => save((data) => ({
-          ...data, documents: replace(data.documents, { ...document, status: next })
-        }))}>{next === "Assinado" ? "Simular assinatura" : "Simular disponibilização"}</Button></div>
-      )}
     </Dialog>
   );
 }
 
 function AddTimelineEvent({ patient, prior, type, close }) {
-  const { save } = useDemo();
+  const { save } = useWorkspace();
   const plan = type === "plan";
   const collection = plan ? "plans" : "milestones";
   return (
     <Dialog title={plan ? "Plano terapêutico" : "Registrar marco ou contato"} close={close}>
       <SaveForm label={plan ? "Salvar revisão" : "Registrar na linha do tempo"} onSave={async (values) => {
         const event = { id: id(), patientId: patient.id, created: today(), ...values };
-        if (await save((data) => ({ ...data, [collection]: [...data[collection], event] }),
-          { url: workspaceApi + "/" + collection, body: event })) close();
+        if (await save({ url: workspaceApi + "/" + collection, body: event })) close();
       }}>
         <label>Data efetiva<input name="date" type="date" defaultValue={today()} max={today()} required /></label>
         {plan ? (
@@ -136,13 +128,13 @@ function AddTimelineEvent({ patient, prior, type, close }) {
 }
 
 function Standalone({ patient, close }) {
-  const { author } = useDemo();
+  const { author } = useWorkspace();
   const [record] = useState(() => newProgress({ patientId: patient.id, author }));
   return <Dialog title="Evolução avulsa" close={close}><StandaloneDraft record={record} finish={close} /></Dialog>;
 }
 
 function Archive({ patient, close }) {
-  const { data, save, error, busy } = useDemo();
+  const { data, save, error, busy } = useWorkspace();
   const navigate = useNavigate();
   const hasActive = data.appointments.some((item) => item.patientId === patient.id &&
     ["scheduled", "confirmed", "waiting", "inSession"].includes(item.status) && (item.date >= today() || item.status === "inSession"));
@@ -153,9 +145,7 @@ function Archive({ patient, close }) {
       <div className="actions">
         <Button onClick={close}>Voltar</Button>
         <Button primary disabled={hasActive || busy} onClick={async () => {
-          if (await save((data) => ({
-            ...data, patients: replace(data.patients, { ...patient, archived: true, status: "Arquivado" })
-          }), { url: "/professional/patients/" + patient.id + "/access", body: { action: "archive", confirmed: true } })) {
+          if (await save({ url: "/professional/patients/" + patient.id + "/access", body: { action: "archive", confirmed: true } })) {
             close();
             navigate(root + "/pacientes/" + patient.id);
           }

@@ -211,7 +211,7 @@ export async function updateAppointmentStatus(id, status, owner) {
       check(appointment, "Agendamento não encontrado.");
       if (appointment.patient_id) await patientFor(owner, appointment.patient_id, conn, true);
       check(!(await one("SELECT 1 FROM clinical_sessions WHERE appointment_id=? AND owner_id=?", [id, owner], conn)),
-        "Atualize a situação deste atendimento pela área de trabalho V4.", 409);
+        "Atualize a situação deste atendimento pela agenda clínica.", 409);
     }
     if (owner && status !== "cancelled") {
       await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);

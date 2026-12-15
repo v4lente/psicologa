@@ -5,9 +5,8 @@ import { AdminDashboardPage } from "./pages/AdminDashboardPage";
 import { AdminLoginPage } from "./pages/AdminLoginPage";
 import { HomePage } from "./pages/HomePage";
 
-import { ProfessionalPage } from "./features/clinical-documents/ProfessionalPage";
 import { ClinicalCasesPage } from "./features/clinical-documents/ClinicalCasesPage";
-import { workspacePath } from "./features/workspace/navigation";
+import { canOpenWorkspace, reportEditorPath, workspacePath } from "./features/workspace/navigation";
 
 import { lazy, Suspense } from "react";
 
@@ -31,7 +30,7 @@ function ProtectedRoute({ children }) {
       <Navigate
         to={location.pathname.startsWith("/paciente") ? "/paciente/login" : "/admin/login"}
         replace
-        state={{ from: location.pathname }}
+        state={{ from: location.pathname + location.search }}
       />
     );
   }
@@ -48,6 +47,31 @@ function ProtectedRoute({ children }) {
       return <Navigate replace to="/admin" />;
   }
   return children;
+}
+
+function ProfessionalEntry() {
+  const { user, features } = useAuth();
+  const { search } = useLocation();
+  const destination = features.clinical && new URLSearchParams(search).has("case")
+    ? reportEditorPath + search
+    : canOpenWorkspace(user, features) ? workspacePath
+      : features.clinical ? reportEditorPath : "/admin";
+  return <Navigate replace to={destination} />;
+}
+
+function LegacyWorkspaceAddress() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate replace to={pathname.replace(/^\/profissional\/v4(?=\/|$)/, workspacePath) + search + hash} />;
+}
+
+function ProfessionalReports() {
+  const { user, features } = useAuth();
+  const { search } = useLocation();
+  if (!features.clinical) return <Navigate replace to={canOpenWorkspace(user, features) ? workspacePath : "/admin"} />;
+  if (canOpenWorkspace(user, features) && !new URLSearchParams(search).has("case")) {
+    return <Navigate replace to={workspacePath + "/laudos"} />;
+  }
+  return <ClinicalCasesPage />;
 }
 
 export default function App() {
@@ -74,19 +98,15 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/profissional/v4/*" element={<LegacyWorkspaceAddress />} />
+      {["/para-psicologos", "/profissional"].map((path) => (
+        <Route key={path} path={path} element={<ProtectedRoute><ProfessionalEntry /></ProtectedRoute>} />
+      ))}
       <Route
-        path="/para-psicologos"
+        path={reportEditorPath}
         element={
           <ProtectedRoute>
-            <ProfessionalPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/profissional"
-        element={
-          <ProtectedRoute>
-            <ClinicalCasesPage />
+            <ProfessionalReports />
           </ProtectedRoute>
         }
       />

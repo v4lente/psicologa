@@ -3,7 +3,8 @@ import { ReportFields, ReportPreview } from "../platform/ReportFields";
 import { api as request, br } from "../platform/shared";
 import { useEffect, useMemo, useState } from "react";
 import { FileCheck, Plus, RefreshCw, ArrowLeft } from "lucide-react";
-import { EmptyState, Loading, Notice, WorkspaceHeader } from "../../ui/DesignSystem";
+import { EmptyState, Loading, Notice } from "../../ui/DesignSystem";
+import { ProfessionalLayout } from "../workspace/ProfessionalLayout";
 import { useAuth } from "../../context/AuthContext";
 import { clinicalApi } from "./clinicalApi";
 
@@ -169,8 +170,7 @@ export function ClinicalCasesPage() {
   const visible = (cases || []).filter((item) => history || item.status !== "delivered");
 
   return (
-    <>
-      <WorkspaceHeader clinical />
+    <ProfessionalLayout clinical>
       <main className="container workspace-body professional" id="workspace" tabIndex={-1}>
         <Notice type="success">{notice}</Notice>
         <Notice>{error}</Notice>
@@ -510,6 +510,6 @@ export function ClinicalCasesPage() {
           </>
         )}
       </main>
-    </>
+    </ProfessionalLayout>
   );
 }

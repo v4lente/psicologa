@@ -6,7 +6,7 @@ import { Botanical } from "../ui/Botanical";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { workspacePath } from "../features/workspace/navigation";
+import { canOpenWorkspace, workspacePath } from "../features/workspace/navigation";
 
 export function AdminLoginPage() {
   const { login, features, loading: initializing } = useAuth();
@@ -56,10 +56,10 @@ export function AdminLoginPage() {
       const roles = result.user.roles || [];
       const home = roles.includes("patient")
         ? "/paciente"
-        : roles.includes("professional")
+        : canOpenWorkspace(result.user, result.user.features || features)
           ? workspacePath
           : "/admin";
-      navigate(professional && !roles.includes("patient") ? from : home, { replace: true });
+      navigate(from?.startsWith("/") && !from.startsWith("//") && !roles.includes("patient") ? from : home, { replace: true });
     } catch (loginError) {
       setError(loginError.message);
     } finally {

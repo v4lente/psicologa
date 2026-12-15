@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { CalendarPlus, Check, FilePlus2, LockKeyhole, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { EmptyState, Notice } from "../../ui/DesignSystem";
 import Editor from "../platform/Editor";
 import { AppointmentRow } from "./Agenda";
 import { EndDialog } from "./AppointmentDialogs";
-import { age, blankDoc, dateLabel, docText, ordered, root, timeLabel } from "./demo";
+import { age, blankDoc, dateLabel, docText, ordered, root, timeLabel } from "./records";
 import { newProgress, ProgressEditor, storeProgress } from "./Progress";
 import { workspaceApi } from "./remote";
-import { ActionLink, Avatar, Back, Button, MeetLink, Status, Switcher, Timer, elapsed, useDemo } from "./shared";
+import { ActionLink, Avatar, Back, Button, MeetLink, Status, Switcher, Timer, elapsed, useWorkspace } from "./shared";
 import { Timeline } from "./Timeline";
 
 function useNotes(appointmentId, archived) {
-  const { data, save, live } = useDemo();
+  const { data, save } = useWorkspace();
   const [content, setContent] = useState(data.notes[appointmentId] || blankDoc);
   const [status, setStatus] = useState(data.notes[appointmentId] ? "Salvo automaticamente" : "");
   const draft = useRef(null);
@@ -24,13 +24,14 @@ function useNotes(appointmentId, archived) {
     if (outstanding.current && !(await outstanding.current)) return false;
     if (!draft.current || archived) return true;
     const note = draft.current;
-    const saved = Promise.resolve(save((state, response) => ({
-      ...state, notes: { ...state.notes, [appointmentId]: note },
-      noteRevisions: { ...state.noteRevisions, [appointmentId]: response?.revision }
-    }), {
+    const saved = save({
       url: workspaceApi + "/appointments/" + appointmentId + "/notes",
-      method: "PUT", body: { body: note, revision: revision.current }, local: true
-    })).then((result) => {
+      method: "PUT", body: { body: note, revision: revision.current },
+      update: (state, response) => ({
+        ...state, notes: { ...state.notes, [appointmentId]: note },
+        noteRevisions: { ...state.noteRevisions, [appointmentId]: response.revision }
+      })
+    }).then((result) => {
       if (result?.revision) revision.current = result.revision;
       if (result && draft.current === note) draft.current = null;
       return Boolean(result);
@@ -59,20 +60,18 @@ function useNotes(appointmentId, archived) {
     const warnPending = (event) => {
       if (draft.current) { event.preventDefault(); event.returnValue = ""; }
     };
-    if (live) window.addEventListener("beforeunload", warnPending);
-    else window.addEventListener("pagehide", saveOnLeave);
+    window.addEventListener("beforeunload", warnPending);
     return () => {
       clearTimeout(timeout.current);
-      window.removeEventListener("pagehide", saveOnLeave);
       window.removeEventListener("beforeunload", warnPending);
       saveOnLeave();
     };
-  }, [appointmentId, live]);
+  }, [appointmentId]);
   return { content, status, change, flush };
 }
 
 function Context({ patient, appointment, edit }) {
-  const { data, open, live, refresh } = useDemo();
+  const { data, open, refresh } = useWorkspace();
   const last = ordered(data.progress.filter((record) => record.patientId === patient.id && record.finalized &&
     record.appointmentId !== appointment.id && record.date <= appointment.date)).at(-1);
   const plan = ordered(data.plans.filter(({ patientId }) => patientId === patient.id)).at(-1);
@@ -113,18 +112,19 @@ function Context({ patient, appointment, edit }) {
           <Button key={document.id} onClick={() => open("viewDocument", { document })}>{document.title} · v{document.version}</Button>
         )) : <small>Nenhum documento registrado.</small>}
         {edit && <Button onClick={() => open("document", { patientId: patient.id, appointmentId: appointment.id })}><FilePlus2 aria-hidden="true" />Novo documento</Button>}
-        {live && <button className="btn btn-text" type="button" onClick={refresh}>Atualizar documentos</button>}
+        <button className="btn btn-text" type="button" onClick={refresh}>Atualizar documentos</button>
       </section>
     </div>
   );
 }
 
 function SessionEditor({ patient, appointment }) {
-  const { data, save, author, error, busy } = useDemo();
+  const { data, save, author, error, busy } = useWorkspace();
   const [mobileTab, setMobileTab] = useState("write");
   const [editorTab, setEditorTab] = useState(appointment.status === "completed" ? "progress" : "notes");
   const [context, setContext] = useState(true);
   const [closing, setClosing] = useState(false);
+  const { state } = useLocation();
   const [record, setRecord] = useState(() => data.progress.find((item) => item.appointmentId === appointment.id) ||
     newProgress({ patientId: patient.id, appointment, author }));
   const existing = data.progress.find((item) => item.appointmentId === appointment.id);
@@ -159,7 +159,7 @@ function SessionEditor({ patient, appointment }) {
   return (
     <div className="stack v4-session">
       <div className="spread">
-        <Back />
+        <Back to={state?.returnTo} />
         <div className="actions">
           <Status value={appointment.status} />
           {active && <Timer start={appointment.startedAt} />}
@@ -232,7 +232,7 @@ function SessionEditor({ patient, appointment }) {
 
 export default function ClinicalSession() {
   const { sessionId } = useParams();
-  const { data } = useDemo();
+  const { data } = useWorkspace();
   const appointment = data.appointments.find(({ id }) => id === sessionId);
   const patient = data.patients.find(({ id }) => id === appointment?.patientId);
   if (!appointment) return <><Back /><EmptyState title="Consulta não encontrada." /></>;

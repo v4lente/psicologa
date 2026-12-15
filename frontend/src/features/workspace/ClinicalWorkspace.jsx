@@ -1,35 +1,21 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import {
-  CalendarDays, ClipboardList, FileText, FlaskConical, LayoutDashboard, LogOut,
-  NotebookTabs, Settings, UserRound, Users
-} from "lucide-react";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { EmptyState, Loading, Notice } from "../../ui/DesignSystem";
 import { Agenda, Day } from "./Agenda";
-import { AppointmentDialog, DocumentDialog, PatientDialog, ReceptionDialog } from "./AppointmentDialogs";
+import { AppointmentDialog, DocumentDialog, PatientDialog, ReceptionDialog, ReportDialog } from "./AppointmentDialogs";
 import { clinicalDialogs } from "./ClinicalDialogs";
 import ClinicalSession from "./ClinicalSession";
-import { replace, root, useDemoStore } from "./demo";
+import { root } from "./records";
 import { Reports, Templates } from "./Library";
 import { canOpenWorkspace } from "./navigation";
 import { useRemoteWorkspace, workspaceApi } from "./remote";
 import { PatientList, PatientProfile } from "./Patients";
-import { ActionLink, Button, DemoContext, Dialog, useDemo } from "./shared";
-import "./workspace.css";
-
-const links = [
-  ["", "Meu dia", LayoutDashboard],
-  ["/agenda", "Agenda", CalendarDays],
-  ["/pacientes", "Pacientes", Users],
-  ["/prontuarios", "Prontuários", ClipboardList],
-  ["/laudos", "Laudos", FileText],
-  ["/modelos", "Modelos", NotebookTabs],
-  ["/configuracoes", "Configurações", Settings]
-];
+import { ActionLink, Button, WorkspaceContext, Dialog, useWorkspace } from "./shared";
+import { ProfessionalLayout, workspaceLinks } from "./ProfessionalLayout";
 
 function AttendanceStatus({ item, status, close }) {
-  const { changeAppointment, error, busy } = useDemo();
+  const { changeAppointment, error, busy } = useWorkspace();
   const title = status === "cancelled" ? "Cancelar consulta" : "Registrar falta";
   return (
     <Dialog title={title} close={close}>
@@ -49,6 +35,7 @@ const dialogs = {
   attendanceStatus: AttendanceStatus,
   document: DocumentDialog,
   patient: PatientDialog,
+  report: ReportDialog,
   reception: ReceptionDialog
 };
 
@@ -65,33 +52,29 @@ function SettingsPage({ admin, features }) {
   return (
     <div className="stack">
       <header className="v4-page-heading"><h1>Configurações</h1></header>
-      {features.platform && (
-        <section className="panel stack">
-          <h2>Minha conta</h2>
-          <div className="actions"><ActionLink to="/conta">Gerenciar senha e acesso</ActionLink></div>
-        </section>
-      )}
       <section className="panel stack">
-        <h2>Plataforma em uso</h2>
+        <h2>Agenda e integrações</h2>
         <div className="actions">
-          <ActionLink to="/admin">Agenda e disponibilidade</ActionLink>
-          {features.platform && <ActionLink to="/profissional/pacientes">Pacientes da V3</ActionLink>}
-          {features.clinical && <ActionLink to="/profissional">Laudos</ActionLink>}
-          {features.platform && admin && <ActionLink to="/admin/equipe">Equipe</ActionLink>}
-          {features.platform && admin && features.templates && <ActionLink to="/admin/modelos">Modelos globais</ActionLink>}
+          <ActionLink to="/admin?tab=availability">Disponibilidade</ActionLink>
+          <ActionLink to="/admin?tab=settings">Integrações</ActionLink>
         </div>
       </section>
+      {admin && <section className="panel stack">
+        <h2>Administração</h2>
+        <div className="actions">
+          <ActionLink to="/admin/equipe">Equipe</ActionLink>
+          <ActionLink to="/admin?tab=content">Conteúdos do site</ActionLink>
+          {features.templates && <ActionLink to="/admin/modelos">Modelos globais de laudo</ActionLink>}
+        </div>
+      </section>}
     </div>
   );
 }
 
-function Workspace({ user, logout, features }) {
-  const admin = features.platform ? user.roles.includes("admin") : user.role === "admin";
+function Workspace({ user, features }) {
+  const admin = user.roles.includes("admin");
   const { pathname } = useLocation();
-  const live = Boolean(features.workspace);
-  const demo = useDemoStore(user.id || user.sub, !live);
-  const remote = useRemoteWorkspace(live, pathname);
-  const { data, save, error, busy, loadError, refresh } = live ? remote : demo;
+  const { data, save, error, busy, loadError, refresh } = useRemoteWorkspace(pathname);
   const [modal, setModal] = useState(null);
   const [transitionError, setTransitionError] = useState("");
   const close = () => setModal(null);
@@ -101,7 +84,7 @@ function Workspace({ user, logout, features }) {
   };
   const activeModal = modal?.pathname === pathname ? modal : null;
   const Modal = activeModal && dialogs[activeModal.kind];
-  const label = links.find(([slug]) => slug && pathname.startsWith(root + slug))?.[1] ||
+  const label = workspaceLinks.find(([slug]) => slug && pathname.startsWith(root + slug))?.[1] ||
     (pathname.includes("/atendimento/") ? "Atendimento" : "Meu dia");
   useEffect(() => {
     document.title = label + " | Thais Coletto";
@@ -116,45 +99,18 @@ function Workspace({ user, logout, features }) {
       return false;
     }
     setTransitionError("");
-    return save((state) => ({ ...state, appointments: replace(state.appointments, { ...live, ...values, status }) }), {
+    return save({
       url: workspaceApi + "/appointments/" + item.id + "/state",
       body: { status, patientId: values.patientId, confirmed: values.patientId ? true : undefined }
     });
   }
   const context = {
-    data, save, error: transitionError || error, open, changeAppointment, author: user.name,
-    hasPlatform: features.platform, live, busy, refresh
+    data, save, error: transitionError || error, open, changeAppointment, author: user.name, busy, refresh
   };
   return (
-    <DemoContext.Provider value={context}>
-      <div className="v4">
-        <header className="v4-header">
-          <a className="skip-link" href="#v4-main">Pular para o conteúdo</a>
-          <Link to={root} className="v4-brand" aria-label="Thais Coletto, Meu dia">
-            <img src="/brand/logo-mark.svg" alt="" width="44" height="44" />
-            <span>Thais Coletto<small>Área profissional</small></span>
-          </Link>
-          <div className="v4-account">
-            {features.platform && <Link to="/conta" className="btn btn-text"><UserRound aria-hidden="true" />Minha conta</Link>}
-            <button type="button" className="btn btn-text" onClick={logout}><LogOut aria-hidden="true" />Sair</button>
-          </div>
-        </header>
-        <div className="v4-layout">
-          <aside className="v4-sidebar">
-            <nav aria-label="Área de trabalho">
-              {links.map(([slug, name, Icon]) => (
-                <NavLink to={root + slug} key={slug} end={!slug}>
-                  <Icon aria-hidden="true" />{name}
-                </NavLink>
-              ))}
-            </nav>
-            {(admin || live) && <Link className="v4-admin-link" to="/admin"><Settings aria-hidden="true" />{admin ? "Administração" : "Disponibilidade"}</Link>}
-          </aside>
-          <main id="v4-main" className="v4-main clinic" tabIndex={-1}>
-            {!live && <div className="v4-demo-banner">
-              <FlaskConical aria-hidden="true" />
-              <p><strong>Demonstração V4</strong> · Use somente dados fictícios. As alterações ficam nesta aba.</p>
-            </div>}
+    <WorkspaceContext.Provider value={context}>
+      <ProfessionalLayout>
+          <main id="workspace" className="v4-main clinic" tabIndex={-1}>
             {!activeModal && <Notice>{context.error}</Notice>}
             {loadError && <Button onClick={refresh}>Recarregar dados</Button>}
             {!data && !loadError && <Loading />}
@@ -165,21 +121,30 @@ function Workspace({ user, logout, features }) {
               <Route path="prontuarios" element={<PatientList records />} />
               <Route path="pacientes/:patientId/:tab?" element={<PatientProfile />} />
               <Route path="atendimento/:sessionId" element={<ClinicalSession />} />
-              <Route path="laudos" element={<Reports />} />
-              <Route path="modelos" element={<Templates reportsEnabled={features.platform && features.templates} admin={admin} />} />
+              {features.clinical && <Route path="laudos" element={<Reports />} />}
+              <Route path="modelos" element={<Templates />} />
               <Route path="configuracoes" element={<SettingsPage admin={admin} features={features} />} />
               <Route path="*" element={<EmptyState title="Página não encontrada." />} />
             </Routes>}
           </main>
-        </div>
-      </div>
+      </ProfessionalLayout>
       {data && Modal && <Modal key={activeModal.kind} {...activeModal.props} close={close} />}
-    </DemoContext.Provider>
+    </WorkspaceContext.Provider>
   );
 }
 
 export default function ClinicalWorkspace() {
-  const { user, logout, features } = useAuth();
-  if (!canOpenWorkspace(user, features)) return <Navigate to="/admin" replace />;
-  return <Workspace key={(user.id || user.sub) + ":" + Boolean(features.workspace)} user={user} logout={logout} features={features} />;
+  const { user, features } = useAuth();
+  if (!canOpenWorkspace(user, features)) {
+    return <ProfessionalLayout>
+      <main id="workspace" className="container workspace-body stack" tabIndex={-1}>
+        <h1>Área profissional</h1>
+        <p>{features.workspace
+          ? "Entre com uma conta de psicólogo para acessar o prontuário."
+          : "O prontuário ainda precisa ser habilitado neste ambiente."}</p>
+        <div><ActionLink to="/admin">Voltar ao painel</ActionLink></div>
+      </main>
+    </ProfessionalLayout>;
+  }
+  return <Workspace key={user.id || user.sub} user={user} features={features} />;
 }

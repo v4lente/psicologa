@@ -29,7 +29,7 @@ def handle(route):
         bookings.append(req.post_data_json)
         if len(bookings) == 1: return out({"error":"Horário indisponível"},409)
         return out({"id":1,"googleCalendarStatus":"not_configured","whatsappStatus":"not_configured"},201)
-    if path == "/auth/session": return out({"features":{"platform":False},"user":None})
+    if path == "/auth/session": return out({"features":{"platform":False,"clinical":True},"user":None})
     if path == "/auth/login": return out({"user":{"name":"Pessoa teste"},"token":"test-token"})
     if path == "/auth/me": return out({"user":{"name":"Pessoa teste"}})
     if path == "/admin/professional-preview":
@@ -89,12 +89,10 @@ with sync_playwright() as playwright:
     page.get_by_label("E-mail").fill("profissional@example.test")
     page.get_by_label("Senha").fill("apenas-um-teste")
     page.get_by_role("button", name="Entrar").click()
-    expect(page).to_have_url(base+"/para-psicologos")
-    expect(page.get_by_role("heading", name="Do rascunho ao laudo assinado.")).to_be_visible()
+    expect(page).to_have_url(base+"/profissional/laudos")
+    expect(page.get_by_role("heading", name="Pendências")).to_be_visible()
     page.get_by_role("link", name="Administração", exact=True).click()
-    page.get_by_role("link", name="Para psicólogos").click()
-    expect(page.get_by_text("Amostra fictícia", exact=False)).to_be_visible()
-    page.get_by_role("link", name="Acessar área profissional").click()
+    page.get_by_role("link", name="Laudos", exact=True).click()
     expect(page.get_by_role("heading", name="Pendências")).to_be_visible()
     page.get_by_label("Referência interna (evite o nome completo)").fill("Caso fictício")
     page.get_by_role("button", name="Criar rascunho").click()
@@ -121,7 +119,7 @@ with sync_playwright() as playwright:
     expect(page.get_by_role("button",name="Configurações")).to_be_visible()
     expect(page.get_by_role("heading",name="Integrações")).to_be_visible()
     assert not uncaught, uncaught
-    for width, path in [(320,"/"),(1440,"/para-psicologos")]:
+    for width, path in [(320,"/"),(1440,"/profissional/laudos")]:
         page.set_viewport_size({"width":width,"height":900}); page.goto(base+path)
         assert page.locator("body").evaluate("e => e.scrollWidth") <= width
     page.get_by_role("button",name="Sair").click()

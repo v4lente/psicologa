@@ -64,18 +64,7 @@
   padding: var(--v4-gap) clamp(1rem, 3vw, 3rem) 3rem;
 }
 .v4-main > .stack { gap: var(--v4-gap); }
-.v4-demo-banner {
-  display: flex;
-  align-items: center;
-  gap: .65rem;
-  max-width: fit-content;
-  margin-bottom: var(--v4-gap);
-  padding: .45rem .8rem;
-  border-radius: .65rem;
-  color: var(--plum);
-  background: var(--v4-tint);
-  font-size: var(--small);
-}
+.professional-content { min-width: 0; }
 .v4-main > .status-msg { margin-bottom: var(--space-4); }
 .v4-page-heading { padding-block: .3rem .5rem; align-items: flex-end; }
 .v4-page-heading h1 { font-size: clamp(2.35rem, 4.2vw, 4rem); line-height: 1.03; margin-block: .25rem .65rem; }

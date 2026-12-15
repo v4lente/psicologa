@@ -13,7 +13,7 @@ import {
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import {
-  canOpenWorkspace, evolutionTemplatesPath, workspacePath
+  canOpenWorkspace, evolutionTemplatesPath, reportEditorPath, workspacePath
 } from "../features/workspace/navigation";
 
 export function Brand({ home = false }) {
@@ -51,10 +51,9 @@ export function WorkspaceHeader({ clinical = false }) {
         ["/admin", has("professional") ? "Agenda" : "Painel"],
         ...(has("professional")
           ? [
-              [workspacePath, "Meu dia"],
-              [evolutionTemplatesPath, "Modelos de evolução"],
+              ...(showWorkspace ? [[workspacePath, "Meu dia"], [evolutionTemplatesPath, "Modelos de evolução"]] : []),
               ["/profissional/pacientes", "Pacientes"],
-              ...(features.clinical ? [["/profissional", "Laudos"]] : []),
+              ...(features.clinical ? [[reportEditorPath, "Laudos"]] : []),
               ...(features.templates ? [["/profissional/modelos", "Meus modelos"]] : [])
             ]
           : []),
@@ -75,22 +74,12 @@ export function WorkspaceHeader({ clinical = false }) {
         <div className="container header-inner">
           <Brand />
           <nav className="account-actions" aria-label="Conta">
-            {!features.platform && showWorkspace && (
-              <>
-                <Link className="btn btn-ghost" to={workspacePath}>
-                  <LayoutDashboard aria-hidden="true" /> Área de trabalho V4
-                </Link>
-                <Link className="btn btn-text" to={evolutionTemplatesPath}>
-                  Modelos de evolução
-                </Link>
-              </>
-            )}
             {features.platform ? null : clinical ? (
               <Link className="btn btn-ghost" to="/admin">
                 <LayoutDashboard /> Administração
               </Link>
             ) : features.clinical ? (
-              <Link className="btn btn-ghost" to="/profissional">
+              <Link className="btn btn-ghost" to={reportEditorPath}>
                 <BookOpen /> Laudos <ArrowUpRight />
               </Link>
             ) : null}

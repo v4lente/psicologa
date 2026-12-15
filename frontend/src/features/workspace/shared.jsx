@@ -6,10 +6,10 @@ import {
   UserRoundX, Video, X
 } from "lucide-react";
 import { Button } from "../platform/shared";
-import { dateLabel, isoDay, root, today } from "./demo";
+import { dateLabel, isoDay, root, today } from "./records";
 
-export const DemoContext = createContext(null);
-export const useDemo = () => useContext(DemoContext);
+export const WorkspaceContext = createContext(null);
+export const useWorkspace = () => useContext(WorkspaceContext);
 export { Button };
 
 export const statusInfo = {
@@ -93,8 +93,7 @@ export function Timer({ start }) {
 }
 
 export function MeetLink({ appointment }) {
-  const { live } = useDemo();
-  const url = live ? appointment?.meet : "https://meet.google.com/";
+  const url = appointment?.meet;
   if (!url?.startsWith("https://meet.google.com/")) return null;
   return <a href={url} className="btn btn-ghost" target="_blank" rel="noreferrer"><Video aria-hidden="true" />Abrir Google Meet</a>;
 }

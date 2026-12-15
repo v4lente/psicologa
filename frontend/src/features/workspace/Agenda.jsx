@@ -1,21 +1,21 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight, CalendarDays, CalendarPlus, ClipboardList, Clock3, Ellipsis,
   FilePenLine, FileText, MapPin, Plus, Users, Video
 } from "lucide-react";
 import { EmptyState } from "../../ui/DesignSystem";
-import { dateLabel, isPending, ordered, root, today } from "./demo";
+import { dateLabel, isPending, ordered, root, today } from "./records";
 import {
   ActionLink, Avatar, Button, CalendarGrid, DateNavigation, MeetLink, SectionHeading,
-  Status, Switcher, Timer, useDemo
+  Status, Switcher, Timer, useWorkspace
 } from "./shared";
 
 const agendaUrl = root + "/agenda";
 const inSession = (appointment) => root + "/atendimento/" + appointment.id;
 
-export function AppointmentRow({ item, showDate = false }) {
-  const { data, open, changeAppointment, busy, live } = useDemo();
+export function AppointmentRow({ item, showDate = false, returnTo }) {
+  const { data, open, changeAppointment, busy } = useWorkspace();
   const person = data.patients.find(({ id }) => id === item.patientId);
   const name = person?.social || person?.name || item.guest;
   const record = data.progress.find((progress) => progress.appointmentId === item.id);
@@ -39,14 +39,14 @@ export function AppointmentRow({ item, showDate = false }) {
         {editable && item.status === "scheduled" && <Button disabled={busy} onClick={() => changeAppointment(item, "confirmed")}>Confirmar</Button>}
         {editable && item.status === "confirmed" && <Button onClick={() => open("reception", { item })}>Receber paciente</Button>}
         {editable && item.status === "waiting" && <Button primary onClick={() => open("reception", { item })}>Iniciar atendimento</Button>}
-        {item.status === "inSession" && <ActionLink primary to={inSession(item)}>Retomar atendimento</ActionLink>}
-        {item.status === "completed" && (editable || record) && <ActionLink to={inSession(item)}>{record?.finalized ? "Consultar evolução" : "Registrar evolução"}</ActionLink>}
+        {item.status === "inSession" && <ActionLink primary to={inSession(item)} state={{ returnTo }}>Retomar atendimento</ActionLink>}
+        {item.status === "completed" && (editable || record) && <ActionLink to={inSession(item)} state={{ returnTo }}>{record?.finalized ? "Consultar evolução" : "Registrar evolução"}</ActionLink>}
         {editable && ["cancelled", "noShow"].includes(item.status) && <Button onClick={() => open("appointment", { item, patientId: item.patientId })}>Reagendar</Button>}
         {optional && (
           <details className="v4-action-menu">
             <summary aria-label={"Mais ações para " + name}><Ellipsis aria-hidden="true" /></summary>
             <div>
-              {(!live || item.status !== "waiting") && <Button onClick={() => open("appointment", { item, patientId: item.patientId })}>Reagendar consulta</Button>}
+              {item.status !== "waiting" && <Button onClick={() => open("appointment", { item, patientId: item.patientId })}>Reagendar consulta</Button>}
               <Button onClick={() => open("attendanceStatus", { item, status: "noShow" })}>Registrar falta</Button>
               <Button onClick={() => open("attendanceStatus", { item, status: "cancelled" })}>Cancelar consulta</Button>
               {item.mode === "Online" && <MeetLink appointment={item} />}
@@ -58,14 +58,14 @@ export function AppointmentRow({ item, showDate = false }) {
   );
 }
 
-export function AppointmentList({ items, showDate }) {
+export function AppointmentList({ items, showDate, returnTo }) {
   return items.length
-    ? <div className="v4-appointment-list">{ordered(items).map((item) => <AppointmentRow key={item.id} item={item} showDate={showDate} />)}</div>
+    ? <div className="v4-appointment-list">{ordered(items).map((item) => <AppointmentRow key={item.id} item={item} showDate={showDate} returnTo={returnTo} />)}</div>
     : <EmptyState title="Nenhuma consulta neste período." />;
 }
 
 export function Day({ name }) {
-  const { data, open } = useDemo();
+  const { data, open } = useWorkspace();
   const [waitingOnly, setWaitingOnly] = useState(false);
   const day = today();
   const appointments = data.appointments.filter((appointment) => appointment.date === day);
@@ -162,9 +162,16 @@ export function Day({ name }) {
 }
 
 export function Agenda() {
-  const { data, open } = useDemo();
-  const [date, setDate] = useState(today);
-  const [view, setView] = useState("week");
+  const { data, open } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const requestedDate = params.get("data");
+  const requestedView = params.get("vista");
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || "") &&
+    Number.isFinite(Date.parse(requestedDate)) ? requestedDate : today();
+  const view = ["day", "week", "month"].includes(requestedView) ? requestedView : "week";
+  const setDate = (next) => setParams({ data: next, vista: view }, { replace: true });
+  const setView = (next) => setParams({ data: date, vista: next }, { replace: true });
+  const returnTo = agendaUrl + "?" + new URLSearchParams({ data: date, vista: view });
   return (
     <div className="stack">
       <header className="v4-page-heading spread">
@@ -197,7 +204,7 @@ export function Agenda() {
       </section>
       <section className="panel v4-list-panel stack">
         <SectionHeading title={dateLabel(date, { weekday: "long", day: "numeric", month: "long" })} />
-        <AppointmentList items={data.appointments.filter((item) => item.date === date)} />
+        <AppointmentList items={data.appointments.filter((item) => item.date === date)} returnTo={returnTo} />
       </section>
     </div>
   );

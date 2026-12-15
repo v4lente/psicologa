@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Link, NavLink, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, CalendarPlus, FilePlus2, LockKeyhole, Plus, Search } from "lucide-react";
 import { EmptyState, Notice } from "../../ui/DesignSystem";
+import { useAuth } from "../../context/AuthContext";
+import { api, useRequest } from "../platform/shared";
+import { PatientForm, SharePatient } from "../platform/Patients";
 import { AppointmentList } from "./Agenda";
-import { PatientForm } from "./AppointmentDialogs";
-import { age, dateLabel, isPending, ordered, replace, root } from "./demo";
+import { age, dateLabel, isPending, ordered, root } from "./records";
 import { ProgressEditor, storeProgress } from "./Progress";
-import { savePatient } from "./remote";
-import { ActionLink, Avatar, Back, Button, SectionHeading, useDemo } from "./shared";
+import { ActionLink, Avatar, Back, Button, SectionHeading, useWorkspace } from "./shared";
 import { Timeline } from "./Timeline";
 
 const patientRoot = root + "/pacientes";
@@ -18,7 +19,7 @@ const tabs = [
 ];
 
 export function PatientList({ records = false }) {
-  const { data, open } = useDemo();
+  const { data, open } = useWorkspace();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const matching = [...data.patients].filter((person) =>
@@ -49,7 +50,7 @@ export function PatientList({ records = false }) {
 }
 
 function ProgressList({ patient, records, base }) {
-  const { open } = useDemo();
+  const { open } = useWorkspace();
   const [search, setSearch] = useSearchParams();
   const record = records.find(({ id }) => id === search.get("registro"));
   return (
@@ -73,7 +74,7 @@ function ProgressList({ patient, records, base }) {
 }
 
 export function StandaloneDraft({ record, finish }) {
-  const { save, error } = useDemo();
+  const { save, error } = useWorkspace();
   const [draft, setDraft] = useState(record);
   return (
     <div className="stack">
@@ -90,7 +91,7 @@ export function StandaloneDraft({ record, finish }) {
 function Overview({ patient, visits, records, base }) {
   const next = ordered(visits.filter((visit) => ["scheduled", "confirmed", "waiting", "inSession"].includes(visit.status)))[0];
   const latest = records.find(({ finalized }) => finalized);
-  const { open } = useDemo();
+  const { open } = useWorkspace();
   return (
     <div className="v4-overview">
       <section className="panel stack">
@@ -120,7 +121,7 @@ function Overview({ patient, visits, records, base }) {
 }
 
 function Documents({ patient, documents }) {
-  const { open } = useDemo();
+  const { open } = useWorkspace();
   return (
     <section className="panel stack">
       <SectionHeading title="Documentos">
@@ -138,7 +139,7 @@ function Documents({ patient, documents }) {
 }
 
 function Plans({ patient }) {
-  const { data, open } = useDemo();
+  const { data, open } = useWorkspace();
   const plans = ordered(data.plans.filter(({ patientId }) => patientId === patient.id)).reverse();
   return (
     <section className="panel stack">
@@ -157,58 +158,87 @@ function Plans({ patient }) {
 }
 
 function Registration({ patient }) {
-  const { save, open, error, live } = useDemo();
+  const { save, open, error, busy } = useWorkspace();
   const [updated, setUpdated] = useState(false);
+  const url = "/professional/patients/" + patient.id;
+  const registration = useRequest(url);
+  const unlinked = useRequest(patient.archived ? null : "/professional/unlinked");
+  const records = [
+    ...(unlinked.data?.appointments || []).map((item) => ({
+      kind: "appointment", ref: item.id, label: item.name + " · " + item.email + " · " + dateLabel(item.date)
+    })),
+    ...(unlinked.data?.cases || []).map((item) => ({ kind: "case", ref: item.id, label: item.label }))
+  ];
   return (
-    <section className="panel stack">
-      <SectionHeading title="Cadastro" />
-      {patient.archived || (live && !patient.primary) ? (
-        <dl className="v4-description">
-          <dt>Nome</dt><dd>{patient.name}</dd><dt>Nascimento</dt><dd>{dateLabel(patient.birth)}</dd>
-          <dt>E-mail</dt><dd>{patient.email || "—"}</dd><dt>Telefone</dt><dd>{patient.phone || "—"}</dd>
-        </dl>
-      ) : (
-        <>
-          <Notice>{error}</Notice>
-          <Notice type="success">{updated && "Cadastro atualizado."}</Notice>
-          <PatientForm key={patient.id} patient={patient} onSave={async (values) =>
-            setUpdated(Boolean(await savePatient(save, values, true)))} />
-          <div><Button onClick={() => open("archive", { patient })}>Arquivar acompanhamento</Button></div>
-        </>
+    <section className="stack">
+      {registration.feedback}
+      <Notice>{error}</Notice>
+      <Notice type="success">{updated && "Cadastro atualizado."}</Notice>
+      {registration.data && <PatientForm key={patient.id} patient={registration.data.patient}
+        account={registration.data.account} busy={busy}
+        onSave={async (values) => setUpdated(Boolean(await save({ url, method: "PUT", body: values })))} />}
+      {patient.primary && !patient.archived && <SharePatient url={url} />}
+      {records.length > 0 && (
+        <details className="panel v4-details">
+          <summary>Vincular consultas e laudos anteriores</summary>
+          {unlinked.feedback}
+          {records.map(({ kind, ref, label }) => (
+            <div className="clinic-row" key={kind + ref}>
+              <span>{label}</span>
+              <Button disabled={busy} onClick={async () => {
+                if (window.confirm("Confirma vincular “" + label + "” ao cadastro de " + patient.name + "?") &&
+                    await save({ url: url + "/link", body: { kind, ref, confirmed: true } })) {
+                  await unlinked.refresh();
+                }
+              }}>Vincular</Button>
+            </div>
+          ))}
+        </details>
       )}
+      {patient.archived && (
+        <div><Button disabled={busy} onClick={async () => {
+          if (window.confirm("Restaurar o acompanhamento deste paciente?") &&
+              await save({ url: url + "/access", body: { action: "restore", confirmed: true } })) {
+            await registration.refresh();
+          }
+        }}>Restaurar acompanhamento</Button></div>
+      )}
+      {!patient.archived && <div><Button onClick={() => open("archive", { patient })}>Arquivar acompanhamento</Button></div>}
     </section>
   );
 }
 
 function Portal({ patient }) {
-  const { save, hasPlatform, live } = useDemo();
-  const setStatus = (portal) => save((data) => ({ ...data, patients: replace(data.patients, { ...patient, portal }) }));
-  if (live) return (
-    <section className="panel stack">
-      <SectionHeading title="Acesso ao portal" />
-      <div><ActionLink to={"/profissional/pacientes/" + patient.id}>Gerenciar acesso na ficha do paciente</ActionLink></div>
-    </section>
-  );
+  const { features } = useAuth();
+  const url = "/professional/patients/" + patient.id;
+  const { data, feedback, run, refresh, busy } = useRequest(features.portal && patient.primary ? url : null);
+  const account = data?.account;
+  const action = account === "active" ? "disable" : account ? "enable" : "invite";
+  const label = { disable: "Suspender acesso", enable: "Reativar acesso", invite: "Enviar convite" }[action];
   return (
     <section className="panel stack">
-      <SectionHeading title="Acesso ao portal"><span className="badge">{patient.portal}</span></SectionHeading>
-      <p className="muted">A demonstração simula convites e alterações no acesso.</p>
-      {!patient.archived && (
-        <div className="actions">
-          {patient.portal === "Sem convite" && <Button onClick={() => setStatus("Convite pendente")}>Simular convite</Button>}
-          {patient.portal === "Convite pendente" && <Button onClick={() => setStatus("Ativo")}>Simular ativação</Button>}
-          {patient.portal === "Ativo" && <Button onClick={() => setStatus("Suspenso")}>Suspender acesso</Button>}
-          {patient.portal === "Suspenso" && <Button onClick={() => setStatus("Ativo")}>Reativar acesso</Button>}
-        </div>
+      <SectionHeading title="Acesso ao portal">
+        {data && <span className="badge">{account === "active" ? "Ativo" : account ? "Suspenso" : "Sem conta ativa"}</span>}
+      </SectionHeading>
+      {feedback}
+      {!features.portal && <p>O portal do paciente está desativado.</p>}
+      {features.portal && !patient.primary && <p>O profissional responsável pelo cadastro gerencia o acesso ao portal.</p>}
+      {data?.patient.portalAvailable && !patient.archived && (
+        <div><Button disabled={busy} onClick={() => {
+          if (!window.confirm(label + " para " + patient.name + "? Confira a identidade e o e-mail cadastrado.")) return;
+          run(async () => {
+            await api(url + "/access", { action, confirmed: true });
+            await refresh();
+          }, action === "invite" ? "Convite enviado." : "Acesso atualizado.");
+        }}>{label}</Button></div>
       )}
-      {hasPlatform && <div><Link to="/profissional/pacientes">Abrir cadastro e gestão de portal da V3</Link></div>}
     </section>
   );
 }
 
 export function PatientProfile() {
   const { patientId, tab = "" } = useParams();
-  const { data, open } = useDemo();
+  const { data, open } = useWorkspace();
   const patient = data.patients.find(({ id }) => id === patientId);
   if (!patient) return <><Back to={patientRoot}>Pacientes</Back><EmptyState title="Paciente não encontrado." /></>;
   const base = patientRoot + "/" + patient.id;

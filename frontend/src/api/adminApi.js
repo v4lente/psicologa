@@ -3,7 +3,6 @@ import { apiRequest } from "./client";
 export const adminApi = {
   login: (payload) => apiRequest("/auth/login", { method: "POST", body: payload }),
   me: (token) => apiRequest("/auth/me", { token }),
-  getProfessionalPreview: (token) => apiRequest("/admin/professional-preview", { token }),
 
   listAvailabilities: (token) => apiRequest("/admin/availabilities", { token }),
   createAvailability: (token, payload) =>

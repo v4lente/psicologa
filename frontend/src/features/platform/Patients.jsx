@@ -18,7 +18,7 @@ const inputs = [
   ["start", "Início do acompanhamento", "date"],
   ["end", "Fim do acompanhamento", "date"]
 ];
-function PatientForm({ patient = {}, account, onSave, busy }) {
+export function PatientForm({ patient = {}, account, onSave, busy }) {
   return (
     <form
       className="panel stack"
@@ -147,7 +147,7 @@ const eventNames = {
   preview: "Prévia gerada",
   ...statuses
 };
-function SharePatient({ url }) {
+export function SharePatient({ url }) {
   const [opened, setOpened] = useState(false);
   const endpoint = url + "/professionals";
   const { data, busy, feedback, refresh, run } = useRequest(opened ? endpoint : null);

@@ -1,7 +1,9 @@
 import { lazy } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { WorkspaceHeader, EmptyState } from "../../ui/DesignSystem";
+import { EmptyState } from "../../ui/DesignSystem";
+import { ProfessionalLayout } from "../workspace/ProfessionalLayout";
+import { ModelNavigation } from "../workspace/ModelNavigation";
 import { api, useRequest, Button, Consultations, download, br } from "./shared";
 import Patients from "./Patients";
 import "./platform.css";
@@ -200,9 +202,8 @@ export default function Platform() {
     return <Navigate to="/" replace />;
   const patient = path.startsWith("/paciente");
   return (
-    <>
-      <WorkspaceHeader />
-      <main id="workspace" className="container workspace-body stack clinic" key={path}>
+    <ProfessionalLayout>
+      <main id="workspace" className="container workspace-body stack clinic" key={path} tabIndex={-1}>
         <p className="overline">
           {patient ? "Área do paciente" : path.startsWith("/admin") ? "Administração" : "Área profissional"}
         </p>
@@ -213,11 +214,11 @@ export default function Platform() {
         ) : path.endsWith("/equipe") ? (
           <Team />
         ) : path.endsWith("/modelos") ? (
-          <Templates admin={path.startsWith("/admin")} />
+          <><ModelNavigation /><Templates admin={path.startsWith("/admin")} /></>
         ) : (
           <Patients id={path.split("/")[3]} />
         )}
       </main>
-    </>
+    </ProfessionalLayout>
   );
 }

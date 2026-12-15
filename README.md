@@ -226,15 +226,15 @@ Consulte o [guia de implantação, operação e recuperação da V3](docs/plataf
 
 ## V4 | Área de trabalho clínica
 
-Com a V3 ativa, aplique `npm run migrate:workspace` em `backend/`, configure `CLINICAL_WORKSPACE_ENABLED=true` e reinicie a aplicação. Entre com uma conta de psicólogo e abra **Meu dia** em `/profissional/v4`. A agenda usa as consultas e os pacientes já vinculados à conta. Evoluções, notas e anexos são gravados no banco com a chave clínica da V3.
+Com a V3 ativa, aplique `npm run migrate:workspace` em `backend/`, configure `CLINICAL_WORKSPACE_ENABLED=true` e reinicie a aplicação. Entre com uma conta de psicólogo e abra **Meu dia** em `/profissional/area`. A agenda usa as consultas e os pacientes já vinculados à conta. Evoluções, notas e anexos são gravados no banco com a chave clínica da V3.
 
 Em **Modelos de evolução**, clique em **Novo modelo** para definir campos e instruções. Para criar modelos de laudo, habilite a biblioteca da V3 conforme o [guia de implantação](docs/plataforma-v3.md). Use **Meus modelos** para modelos privados ou **Modelos globais** para distribuir modelos à equipe.
 
-Com a persistência desativada, a mesma rota oferece a demonstração com pacientes fictícios e alterações na aba do navegador. Consulte o [procedimento de atualização e testes da V4](docs/plataforma-v4.md#9-ativação-da-área-de-trabalho-clínica).
+Quando a área clínica estiver desativada, use a agenda administrativa em `/admin`. Consulte o [procedimento de atualização e testes da V4](docs/plataforma-v4.md#9-ativação-da-área-de-trabalho-clínica).
 
 ## V2 | Site e área profissional (homologação)
 
-A página clínica mantém a agenda pública. No painel autenticado, **Para psicólogos** (`/para-psicologos`) abre a demonstração fictícia. Seu conteúdo vem de `GET /api/admin/professional-preview` e exige uma sessão de administrador. O acesso à demonstração independe da habilitação dos laudos. Os casos em `/profissional` continuam exigindo o módulo ativo e um perfil profissional. Não há catálogo, aplicação ou correção de testes nesta versão.
+A página clínica mantém a agenda pública. O painel autenticado oferece **Laudos** quando o módulo estiver ativo. Os casos em `/profissional/laudos` exigem um perfil profissional. Os endereços anteriores da área profissional direcionam ao fluxo disponível para a conta.
 
 ### Homologar
 
