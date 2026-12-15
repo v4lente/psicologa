@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { Router, raw } from "express";
 import { z } from "zod";
 import { db } from "../../config/db.js";
@@ -10,6 +11,7 @@ import { makeReportPdf } from "./clinical.pdf.js";
 import { activeCase, audit, touch, transaction } from "./clinical.repository.js";
 
 const uuid = z.string().uuid();
+const previewFile = fileURLToPath(new URL("./professional-preview.json", import.meta.url));
 const whole = z.coerce.number().int().min(1).max(4294967295);
 const binaries = Object.freeze({ original: "frozen_pdf", assinado: "signed_pdf", recibo: "receipt_pdf" });
 
@@ -21,6 +23,12 @@ export function createClinicalRoutes() {
   const reveal = (value, id, version, type) => decrypt(key, value, `${id}:${version}:${type}`);
   const bodyFor = (row, id) => JSON.parse(reveal(row.body, id, row.version, "body"));
   const sendPdf = (res, contents, filename) => res.type("application/pdf").attachment(filename).send(contents);
+
+  endpoints.get("/admin/professional-preview", authMiddleware, (req, res) => {
+    if (req.user.role !== "admin") throw new AppError("Acesso restrito.", 403);
+    res.set("Cache-Control", "private, no-store");
+    res.sendFile(previewFile);
+  });
 
   endpoints.use("/professional", (req, res, next) => {
     res.set("Cache-Control", "no-store, private");

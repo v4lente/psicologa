@@ -1,147 +1,200 @@
 import { useEffect, useState } from "react";
+import { ArrowRight, CalendarCheck, SlidersHorizontal, Video } from "lucide-react";
 import { adminApi } from "../api/adminApi";
+import { DataTable, DateField, EmptyState, Notice } from "../ui/DesignSystem";
 
-const statusOptions = ["scheduled", "confirmed", "cancelled", "completed"];
-const formatDate = (value) => {
-  if (!value) return "-";
-  const raw = String(value);
-  if (raw.includes("T")) {
-    return raw.slice(0, 10);
-  }
-  return raw;
+const statuses = {
+  scheduled: "Agendado",
+  confirmed: "Confirmado",
+  cancelled: "Cancelado",
+  completed: "Concluído"
 };
+const integrations = {
+  created: "Criado",
+  sent: "Enviado",
+  failed: "Falha",
+  not_configured: "Não configurado",
+  pending: "Pendente"
+};
+const emptyFilters = { dateFrom: "", dateTo: "", status: "" };
 
-export function AdminAppointmentsTable({ token }) {
+function StatusOptions() {
+  return Object.entries(statuses).map(([value, label]) => (
+    <option key={value} value={value}>
+      {label}
+    </option>
+  ));
+}
+
+export function AdminAppointmentsTable({ token, onConfigure }) {
   const [items, setItems] = useState([]);
-  const [filters, setFilters] = useState({ dateFrom: "", dateTo: "", status: "" });
+  const [filters, setFilters] = useState(emptyFilters);
+  const [applied, setApplied] = useState(emptyFilters);
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
   const [error, setError] = useState("");
-
-  async function load() {
-    try {
-      const data = await adminApi.listAppointments(token, filters);
-      setItems(data);
-    } catch (loadError) {
-      setError(loadError.message);
-    }
-  }
+  const filtered = Object.values(applied).some(Boolean);
 
   useEffect(() => {
-    load();
-  }, [token]);
+    let active = true;
+    setLoading(true);
+    setError("");
+    adminApi
+      .listAppointments(token, applied)
+      .then((data) => {
+        if (active) setItems(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setItems([]);
+          setError(err.message);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, applied]);
 
-  async function handleFilter(event) {
-    event.preventDefault();
-    await load();
+  function reset() {
+    setFilters(emptyFilters);
+    setApplied({ ...emptyFilters });
   }
 
   async function handleStatusChange(id, status) {
+    setUpdating(true);
     try {
       await adminApi.updateAppointmentStatus(token, id, status);
-      await load();
-    } catch (statusError) {
-      setError(statusError.message);
+      setApplied((prev) => ({ ...prev }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUpdating(false);
     }
   }
 
   return (
-    <section className="admin-card">
-      <h3>Agendamentos</h3>
-      <form className="admin-form compact" onSubmit={handleFilter}>
-        <input
-          type="date"
+    <section className="panel admin-card">
+      <div className="spread">
+        <h2>Agendamentos</h2>
+        {filtered || Object.values(filters).some(Boolean) ? (
+          <button type="button" className="btn btn-text" onClick={reset}>
+            Limpar filtros
+          </button>
+        ) : (
+          <button type="button" className="btn btn-text" onClick={onConfigure}>
+            <CalendarCheck /> Gerenciar disponibilidade
+          </button>
+        )}
+      </div>
+      <form
+        className="admin-form filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setApplied({ ...filters });
+        }}
+      >
+        <DateField
+          label="Data inicial"
           value={filters.dateFrom}
-          onChange={(event) =>
-            setFilters((prev) => ({ ...prev, dateFrom: event.target.value }))
-          }
+          max={filters.dateTo || undefined}
+          onChange={(event) => setFilters({ ...filters, dateFrom: event.target.value })}
         />
-        <input
-          type="date"
+        <DateField
+          label="Data final"
           value={filters.dateTo}
-          onChange={(event) =>
-            setFilters((prev) => ({ ...prev, dateTo: event.target.value }))
-          }
+          min={filters.dateFrom || undefined}
+          onChange={(event) => setFilters({ ...filters, dateTo: event.target.value })}
         />
-        <select
-          value={filters.status}
-          onChange={(event) =>
-            setFilters((prev) => ({ ...prev, status: event.target.value }))
-          }
-        >
-          <option value="">Todos os status</option>
-          {statusOptions.map((status) => (
-            <option key={status} value={status}>
-              {status}
-            </option>
-          ))}
-        </select>
-        <button className="btn btn-primary" type="submit">
-          Filtrar
+        <label>
+          Status
+          <select
+            value={filters.status}
+            onChange={(event) => setFilters({ ...filters, status: event.target.value })}
+          >
+            <option value="">Todos os status</option>
+            <StatusOptions />
+          </select>
+        </label>
+        <button className="btn btn-primary" type="submit" disabled={loading || updating}>
+          <SlidersHorizontal /> Filtrar
         </button>
       </form>
-      {error ? <p className="status-msg error">{error}</p> : null}
-      <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Paciente</th>
-              <th>Contato</th>
-              <th>Data</th>
-              <th>Horario</th>
-              <th>Meet</th>
-              <th>Integracoes</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  {item.patientName}
-                  <br />
-                  <small>{item.notes || "-"}</small>
-                </td>
-                <td>
-                  {item.email}
-                  <br />
-                  {item.phone}
-                </td>
-                <td>{formatDate(item.date)}</td>
-                <td>
-                  {item.startTime} - {item.endTime}
-                </td>
-                <td>
-                  {item.googleMeetLink ? (
-                    <a href={item.googleMeetLink} target="_blank" rel="noreferrer">
-                      Abrir link
-                    </a>
-                  ) : (
-                    "-"
-                  )}
-                </td>
-                <td>
-                  <small>Google: {item.googleCalendarStatus || "-"}</small>
-                  <br />
-                  <small>WhatsApp: {item.whatsappStatus || "-"}</small>
-                </td>
-                <td>
-                  <select
-                    value={item.status}
-                    onChange={(event) =>
-                      handleStatusChange(item.id, event.target.value)
-                    }
-                  >
-                    {statusOptions.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Notice>{error}</Notice>
+      <DataTable
+        label="Agendamentos"
+        columns={["Paciente", "Contato", "Data e horário", "Meet", "Integrações", "Status"]}
+        loading={loading && !items.length}
+        empty={
+          !items.length &&
+          !error && (
+            <EmptyState title={filtered ? "Nenhum resultado encontrado" : "Nenhum agendamento ainda"}>
+              <p>
+                {filtered
+                  ? "Tente outro período ou selecione outro status."
+                  : "As consultas agendadas pelo site aparecerão aqui."}
+              </p>
+              {filtered && (
+                <button className="btn btn-text" type="button" onClick={reset}>
+                  Ver todos os agendamentos <ArrowRight />
+                </button>
+              )}
+            </EmptyState>
+          )
+        }
+      >
+        {items.map((item) => (
+          <tr key={item.id}>
+            <td data-label="Paciente">
+              <strong>{item.patientName}</strong>
+              {item.notes && <small>{item.notes}</small>}
+            </td>
+            <td data-label="Contato">
+              <div>
+                {item.email}
+                <small>{item.phone}</small>
+              </div>
+            </td>
+            <td data-label="Data e horário">
+              <div>
+                {item.date?.slice(0, 10).split("-").reverse().join("/")}
+                <small>
+                  {item.startTime} – {item.endTime}
+                </small>
+              </div>
+            </td>
+            <td data-label="Meet">
+              {item.googleMeetLink ? (
+                <a className="btn btn-text" href={item.googleMeetLink} target="_blank" rel="noreferrer">
+                  <Video /> Abrir
+                </a>
+              ) : (
+                "—"
+              )}
+            </td>
+            <td data-label="Integrações">
+              <div>
+                <small>Google · {integrations[item.googleCalendarStatus] || "—"}</small>
+                <small>WhatsApp · {integrations[item.whatsappStatus] || "—"}</small>
+              </div>
+            </td>
+            <td data-label="Status">
+              <select
+                className="status-select"
+                data-status={item.status}
+                aria-label={`Status de ${item.patientName}`}
+                disabled={updating || loading}
+                value={item.status}
+                onChange={(event) => handleStatusChange(item.id, event.target.value)}
+              >
+                <StatusOptions />
+              </select>
+            </td>
+          </tr>
+        ))}
+      </DataTable>
     </section>
   );
 }

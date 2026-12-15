@@ -1,0 +1,5 @@
+.guide { grid-template-columns: minmax(0, 1fr); }
+.guide .panel { grid-template-columns: minmax(0, 1fr); }
+.swatches { display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.swatches > div > div { height: 4rem; border-radius: var(--radius); border: 1px solid var(--edge); margin-bottom: var(--space-2); }
+.swatches small { display: block; }

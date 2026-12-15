@@ -49,6 +49,10 @@ app.use("/api/*", (req, res) => {
 });
 
 if (hasFrontendBuild) {
+  app.get("/para-psicologos", (req, res, next) => {
+    res.set("X-Robots-Tag", "noindex, nofollow");
+    next();
+  });
   app.use(express.static(frontendDistPath));
 
   app.get("*", (req, res) => {

@@ -1,6 +1,8 @@
 """Chromium smoke with mocked HTTP data only. Run against Vite on http://localhost:5173."""
 import json
 import os
+from pathlib import Path
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 base = os.getenv("V2_URL", "http://localhost:5173")
@@ -14,7 +16,10 @@ exists = False
 def handle(route):
     global exists
     req = route.request
-    path = req.url.split("/api",1)[1].split("?")[0]
+    pathname = urlsplit(req.url).path
+    if not pathname.startswith("/api/"):
+        return route.continue_()
+    path = pathname[4:]
     def out(obj=None, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(obj) if obj is not None else "")
     if path == "/public/contents": return out([])
@@ -26,6 +31,11 @@ def handle(route):
         return out({"id":1,"googleCalendarStatus":"not_configured","whatsappStatus":"not_configured"},201)
     if path == "/auth/login": return out({"user":{"name":"Pessoa teste"},"token":"test-token"})
     if path == "/auth/me": return out({"user":{"name":"Pessoa teste"}})
+    if path == "/admin/professional-preview":
+        assert req.headers.get("authorization") == "Bearer test-token"
+        fixture = Path(__file__).resolve().parents[1] / "backend/src/modules/clinical-documents/professional-preview.json"
+        return out(json.loads(fixture.read_text(encoding="utf-8")))
+    if path == "/admin/appointments": return out([])
     if path == "/admin/integrations/google/status": return out({"configured":False})
     if path == "/professional/cases":
         if req.method == "POST":
@@ -71,13 +81,19 @@ with sync_playwright() as playwright:
     page.get_by_role("button", name="Enviar agendamento").click()
     expect(page.get_by_text("Agendamento registrado.")).to_be_visible()
     assert all("notes" not in b for b in bookings)
-    page.get_by_role("link", name="Para psicólogos").click()
-    expect(page.get_by_role("heading", name="Do rascunho ao laudo assinado.")).to_be_visible()
-    expect(page.get_by_text("Amostra fictícia", exact=False)).to_be_visible()
-    page.get_by_role("link", name="Acessar área profissional").click()
+    expect(page.locator('a[href="/para-psicologos"]')).to_have_count(0)
+    page.goto(base+"/para-psicologos")
+    expect(page).to_have_url(base+"/admin/login")
+    expect(page.get_by_text("Amostra fictícia", exact=False)).to_have_count(0)
     page.get_by_label("E-mail").fill("profissional@example.test")
     page.get_by_label("Senha").fill("apenas-um-teste")
     page.get_by_role("button", name="Entrar").click()
+    expect(page).to_have_url(base+"/para-psicologos")
+    expect(page.get_by_role("heading", name="Do rascunho ao laudo assinado.")).to_be_visible()
+    page.get_by_role("link", name="Administração", exact=True).click()
+    page.get_by_role("link", name="Para psicólogos").click()
+    expect(page.get_by_text("Amostra fictícia", exact=False)).to_be_visible()
+    page.get_by_role("link", name="Acessar área profissional").click()
     expect(page.get_by_role("heading", name="Pendências")).to_be_visible()
     page.get_by_label("Referência interna (evite o nome completo)").fill("Caso fictício")
     page.get_by_role("button", name="Criar rascunho").click()
@@ -107,5 +123,9 @@ with sync_playwright() as playwright:
     for width, path in [(320,"/"),(1440,"/para-psicologos")]:
         page.set_viewport_size({"width":width,"height":900}); page.goto(base+path)
         assert page.locator("body").evaluate("e => e.scrollWidth") <= width
+    page.get_by_role("button",name="Sair").click()
+    expect(page).to_have_url(base+"/admin/login")
+    page.goto(base+"/para-psicologos")
+    expect(page).to_have_url(base+"/admin/login")
     print("Chromium: agendamento com 409, área profissional, laudo/PDF, anexos, histórico, configurações e responsividade.")
     browser.close()

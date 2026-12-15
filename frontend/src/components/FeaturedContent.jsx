@@ -1,4 +1,7 @@
-export function FeaturedContent({ contents }) {
+import { BookOpen } from "lucide-react";
+import { EmptyState, Loading, Notice } from "../ui/DesignSystem";
+
+export function FeaturedContent({ contents, error }) {
   return (
     <section id="conteudos" className="section">
       <div className="container">
@@ -6,16 +9,17 @@ export function FeaturedContent({ contents }) {
           <p className="overline">Conteúdos</p>
           <h2>Leituras e reflexões</h2>
         </div>
+        <Notice>{error}</Notice>
+        {!contents && !error && <Loading />}
+        {contents?.length === 0 && (
+          <EmptyState icon={BookOpen} title="Ainda não há conteúdos publicados">
+            <p>Volte em outro momento para acompanhar novos textos.</p>
+          </EmptyState>
+        )}
         <div className="cards-grid">
-          {contents.length === 0 && (
-            <article className="card">
-              <h3>Ainda não há conteúdos publicados</h3>
-              <p>Volte em outro momento para acompanhar novos textos.</p>
-            </article>
-          )}
-          {contents.map((content) => (
-            <article className="card" key={content.id}>
-              {content.isFeatured ? <span className="tag">Destaque</span> : null}
+          {contents?.map((content) => (
+            <article className="panel card" key={content.id}>
+              {content.isFeatured ? <span className="badge success">Destaque</span> : null}
               <h3>{content.title}</h3>
               <p>{content.excerpt}</p>
             </article>

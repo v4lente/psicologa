@@ -45,6 +45,21 @@ Projeto full-stack com arquitetura modular, separado em `frontend` e `backend`, 
 
 ## Como rodar
 
+### Design system da V2
+
+Inicie o frontend com `npm --prefix frontend run dev` e abra [o guia interativo](http://localhost:5173/design-system). A página funciona apenas em desenvolvimento. Ela mostra a paleta e a tipografia e permite testar campos, botões e mensagens com dados locais.
+
+Veja o painel com a agenda vazia em [desktop](docs/design-system/painel-desktop.png) e [celular](docs/design-system/painel-mobile.png).
+
+| Recurso | Onde editar |
+| --- | --- |
+| Cores, fontes locais, escala de espaçamento, raios e sombras | [tokens.css](frontend/src/styles/tokens.css) |
+| Tipografia, controles, foco, painéis e redução de movimento | [system.css](frontend/src/styles/system.css) |
+| Marca, cabeçalho, datas, tabelas, ações e mensagens | [DesignSystem.jsx](frontend/src/ui/DesignSystem.jsx) |
+| Layouts das telas | [Site público](frontend/src/styles/public.css), [painel e login](frontend/src/styles/workspace.css) e [laudos](frontend/src/features/clinical-documents/professional.css) |
+
+Use `.btn.btn-primary` na ação principal, `.btn.btn-ghost` em alternativas e `.btn.btn-text` em ações contextuais. Mantenha um rótulo visível em cada campo. Para tabelas, combine `DataTable` com `data-label` nas células, repetindo o título da coluna para a leitura em telas estreitas. Use `Loading`, `EmptyState` e `Notice` para distinguir espera, listas vazias e erros. Ao criar uma variante reutilizável, adicione um exemplo ao [guia](frontend/src/ui/DesignGuide.jsx).
+
 ## Opcao A: Deploy unico (producao)
 
 Neste modo, o backend Express serve o frontend buildado:
@@ -207,7 +222,7 @@ Aplicacao atual:
 
 ## V2 | Site e área profissional (homologação)
 
-A V2 está separada da V1. A página clínica mantém a agenda pública e o painel administrativo; **/para-psicologos** mostra uma demonstração fictícia, e **/profissional** abre a área autenticada. Não há catálogo, aplicação ou correção de testes nesta versão.
+A página clínica mantém a agenda pública. No painel autenticado, **Para psicólogos** (`/para-psicologos`) abre a demonstração fictícia. Seu conteúdo vem de `GET /api/admin/professional-preview` e exige uma sessão de administrador. O acesso à demonstração independe da habilitação dos laudos. Os casos em `/profissional` continuam exigindo o módulo ativo e um perfil profissional. Não há catálogo, aplicação ou correção de testes nesta versão.
 
 ### Homologar
 

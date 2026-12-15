@@ -1,3 +1,5 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Notice } from "../ui/DesignSystem";
 import dayjs from "dayjs";
 import "dayjs/locale/pt-br";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -43,10 +45,16 @@ export function BookingCalendar() {
     let active = true;
     setAvailability({ date: selectedDate, state: "loading", slots: [] });
     publicApi.getSlots(selectedDate).then(
-      (slots) => { if (active) setAvailability({ date: selectedDate, state: "ready", slots }); },
-      () => { if (active) setAvailability({ date: selectedDate, state: "error", slots: [] }); }
+      (slots) => {
+        if (active) setAvailability({ date: selectedDate, state: "ready", slots });
+      },
+      () => {
+        if (active) setAvailability({ date: selectedDate, state: "error", slots: [] });
+      }
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [selectedDate, retry]);
 
   function selectDate(date) {
@@ -81,7 +89,9 @@ export function BookingCalendar() {
       try {
         const url = new URL(appointment.meetLink);
         if (url.origin === "https://meet.google.com") meetLink = url.href;
-      } catch { /* Uma consulta pode não ter link. */ }
+      } catch {
+        /* Uma consulta pode não ter link. */
+      }
       setStatus({ type: "success", message: ["Agendamento registrado.", ...details].join(" "), meetLink });
       setForm(emptyForm);
       setReview(false);
@@ -89,9 +99,13 @@ export function BookingCalendar() {
       setRetry((value) => value + 1);
     } catch (error) {
       setReview(false);
-      setStatus({ type: "error", message: error.status === 409
-        ? "Esse horário não está mais disponível. Escolha outro: seus dados foram mantidos."
-        : "Não foi possível verificar o resultado. Confira a disponibilidade antes de tentar novamente; seus dados foram mantidos." });
+      setStatus({
+        type: "error",
+        message:
+          error.status === 409
+            ? "Esse horário não está mais disponível. Seus dados foram mantidos. Escolha outro horário."
+            : "Não foi possível verificar o resultado. Confira a disponibilidade antes de tentar novamente. Seus dados foram mantidos."
+      });
       setSelectedSlot("");
       setRetry((value) => value + 1);
     } finally {
@@ -110,68 +124,188 @@ export function BookingCalendar() {
         </div>
         <div className="booking-layout">
           <article className="panel">
-            <h3 className="step-title"><span aria-hidden="true">01</span> Escolha uma data</h3>
+            <h3 className="step-title">
+              <span aria-hidden="true">01</span> Escolha uma data
+            </h3>
             <div className="calendar-head">
-              <button className="btn btn-ghost month-btn" type="button" aria-label="Mês anterior" disabled={saving || !visibleMonth.isAfter(today, "month")} onClick={() => changeMonth(-1)}>‹</button>
+              <button
+                className="btn btn-ghost month-btn"
+                type="button"
+                aria-label="Mês anterior"
+                disabled={saving || !visibleMonth.isAfter(today, "month")}
+                onClick={() => changeMonth(-1)}
+              >
+                <ChevronLeft />
+              </button>
               <strong aria-live="polite">{visibleMonth.locale(locale).format("MMMM [de] YYYY")}</strong>
-              <button className="btn btn-ghost month-btn" type="button" aria-label="Próximo mês" disabled={saving} onClick={() => changeMonth(1)}>›</button>
+              <button
+                className="btn btn-ghost month-btn"
+                type="button"
+                aria-label="Próximo mês"
+                disabled={saving}
+                onClick={() => changeMonth(1)}
+              >
+                <ChevronRight />
+              </button>
             </div>
             <div className="calendar-grid">
-              {weekdayLabels.map((day) => <div key={day} className="weekday" aria-hidden="true">{day}</div>)}
+              {weekdayLabels.map((day) => (
+                <div key={day} className="weekday" aria-hidden="true">
+                  {day}
+                </div>
+              ))}
               {days.map((date) => {
                 const iso = date.format("YYYY-MM-DD");
                 const isCurrentMonth = date.isSame(visibleMonth, "month");
                 const isSelected = isCurrentMonth && iso === selectedDate;
-                return <button key={iso} type="button"
-                  className={`day-btn ${isSelected ? "selected" : ""}`}
-                  aria-label={date.locale(locale).format("dddd, D [de] MMMM [de] YYYY")}
-                  aria-pressed={isSelected}
-                  disabled={saving || !isCurrentMonth || date.isBefore(today, "day")}
-                  onClick={() => selectDate(iso)}>{date.format("D")}</button>;
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    className={`day-btn ${isSelected ? "selected" : ""}`}
+                    aria-label={date.locale(locale).format("dddd, D [de] MMMM [de] YYYY")}
+                    aria-pressed={isSelected}
+                    disabled={saving || !isCurrentMonth || date.isBefore(today, "day")}
+                    onClick={() => selectDate(iso)}
+                  >
+                    {date.format("D")}
+                  </button>
+                );
               })}
             </div>
           </article>
           <article className="panel">
-            <h3 className="step-title"><span aria-hidden="true">01</span> Escolha um horário</h3>
+            <h3 className="step-title">
+              <span aria-hidden="true">02</span> Escolha um horário
+            </h3>
             <p className="slot-title">{dateLabel}</p>
             <p role="status" className="booking-hint">
-              {loading ? "Buscando horários…" : availabilityError ? "Não foi possível consultar a agenda." :
-                !slots.some((slot) => slot.isAvailable) ? "Não há horários disponíveis nesta data." : "Selecione um horário para preencher seus dados."}
+              {loading
+                ? "Buscando horários…"
+                : availabilityError
+                  ? "Não foi possível consultar a agenda."
+                  : !slots.some((slot) => slot.isAvailable)
+                    ? "Não há horários disponíveis nesta data."
+                    : "Selecione um horário para preencher seus dados."}
             </p>
-            {availabilityError && <button className="btn btn-ghost" type="button" onClick={() => setRetry((value) => value + 1)}>Tentar novamente</button>}
+            {availabilityError && (
+              <button className="btn btn-ghost" type="button" onClick={() => setRetry((value) => value + 1)}>
+                Tentar novamente
+              </button>
+            )}
             <div className="slot-grid">
-              {slots.map((slot) => <button key={slot.startTime} type="button"
-                className={`slot-btn ${selectedSlot === slot.startTime ? "selected" : ""}`}
-                aria-pressed={selectedSlot === slot.startTime}
-                disabled={!slot.isAvailable || saving}
-                onClick={() => { setSelectedSlot(slot.startTime); setStatus(idle); setReview(false); }}>{slot.startTime}</button>)}
+              {slots.map((slot) => (
+                <button
+                  key={slot.startTime}
+                  type="button"
+                  className={`slot-btn ${selectedSlot === slot.startTime ? "selected" : ""}`}
+                  aria-pressed={selectedSlot === slot.startTime}
+                  disabled={!slot.isAvailable || saving}
+                  onClick={() => {
+                    setSelectedSlot(slot.startTime);
+                    setStatus(idle);
+                    setReview(false);
+                  }}
+                >
+                  {slot.startTime}
+                </button>
+              ))}
             </div>
             {canConfirm && (
-              <form className="booking-form" onSubmit={(event) => {
-                if (review) return handleSubmit(event);
-                event.preventDefault();
-                setReview(true);
-              }}>
-                <h3>{review ? "3. Revise o agendamento" : "2. Informe seu contato"}</h3>
-                {review ? <>
-                  <p>{dateLabel}, às {selectedSlot}</p>
-                  <p className="booking-contact-summary">{form.patientName} · {form.email} · {form.phone}</p>
-                  <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Enviando…" : "Enviar agendamento"}</button>
-                  <button className="btn btn-ghost" type="button" disabled={saving} onClick={() => setReview(false)}>Editar contato</button>
-                </> : <>
-                <p className="booking-hint">Use apenas seus dados de contato. Não é necessário informar o motivo da consulta.</p>
-                <label>Nome completo<input autoComplete="name" name="patientName" value={form.patientName} minLength={3} required disabled={saving} onChange={(event) => setForm({ ...form, patientName: event.target.value })} /></label>
-                <label>E-mail<input type="email" autoComplete="email" name="email" value={form.email} required disabled={saving} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-                <label>Telefone<input type="tel" minLength={8} autoComplete="tel" name="phone" value={form.phone} required disabled={saving} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
-                <button className="btn btn-primary" type="submit">Revisar agendamento</button>
-                </>}
+              <form
+                className="booking-form"
+                onSubmit={(event) => {
+                  if (review) return handleSubmit(event);
+                  event.preventDefault();
+                  setReview(true);
+                }}
+              >
+                <h3 className="step-title">
+                  <span aria-hidden="true">{review ? "04" : "03"}</span>
+                  {review ? "Revise o agendamento" : "Informe seu contato"}
+                </h3>
+                {review ? (
+                  <>
+                    <p>
+                      {dateLabel}, às {selectedSlot}
+                    </p>
+                    <p className="booking-contact-summary">
+                      {form.patientName} · {form.email} · {form.phone}
+                    </p>
+                    <button className="btn btn-primary" type="submit" disabled={saving}>
+                      {saving ? "Enviando…" : "Enviar agendamento"}
+                    </button>
+                    <button
+                      className="btn btn-ghost"
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setReview(false)}
+                    >
+                      Editar contato
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="booking-hint">
+                      Use apenas seus dados de contato. Não é necessário informar o motivo da consulta.
+                    </p>
+                    <label>
+                      Nome completo
+                      <input
+                        autoComplete="name"
+                        name="patientName"
+                        value={form.patientName}
+                        minLength={3}
+                        required
+                        disabled={saving}
+                        onChange={(event) => setForm({ ...form, patientName: event.target.value })}
+                      />
+                    </label>
+                    <label>
+                      E-mail
+                      <input
+                        type="email"
+                        autoComplete="email"
+                        name="email"
+                        value={form.email}
+                        required
+                        disabled={saving}
+                        onChange={(event) => setForm({ ...form, email: event.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Telefone
+                      <input
+                        type="tel"
+                        minLength={8}
+                        autoComplete="tel"
+                        name="phone"
+                        value={form.phone}
+                        required
+                        disabled={saving}
+                        onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                      />
+                    </label>
+                    <button className="btn btn-primary" type="submit">
+                      Revisar agendamento
+                    </button>
+                  </>
+                )}
               </form>
             )}
-            <div role="status" aria-atomic="true">
-              {status.message && <p className={`status-msg ${status.type}`}>{status.message}
-                {status.meetLink && <> <a href={status.meetLink} target="_blank" rel="noopener noreferrer">Abrir no Google Meet</a></>}
-              </p>}
-            </div>
+            {status.message && (
+              <Notice type={status.type}>
+                {status.message}
+                {status.meetLink && (
+                  <>
+                    {" "}
+                    <a href={status.meetLink} target="_blank" rel="noopener noreferrer">
+                      Abrir no Google Meet
+                    </a>
+                  </>
+                )}
+              </Notice>
+            )}
           </article>
         </div>
       </div>

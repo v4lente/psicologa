@@ -1,0 +1,23 @@
+{
+  "eyebrow": "Área para psicólogas e psicólogos",
+  "title": "Do rascunho ao",
+  "highlight": "laudo assinado.",
+  "intro": "Organize seus laudos por caso, revise a versão final e acompanhe assinatura e entrega no mesmo lugar.",
+  "sample": {
+    "label": "Amostra fictícia · sem dados clínicos",
+    "title": "Laudo Psicológico",
+    "status": "Pronto para assinatura",
+    "version": "Versão 02",
+    "sections": [
+      { "title": "01 Identificação", "text": "Informações da pessoa avaliada, finalidade e autoria." },
+      { "title": "02 Descrição da demanda", "text": "Motivo da avaliação e contexto do documento." },
+      { "title": "03 Procedimento", "text": "Fontes e procedimentos registrados pela profissional." },
+      { "title": "04 Análise · 05 Conclusão · 06 Referências" }
+    ]
+  },
+  "steps": [
+    { "title": "01 · Escrever e revisar", "text": "Veja o conteúdo e a prévia lado a lado." },
+    { "title": "02 · Exportar e assinar", "text": "Gere um PDF e importe a cópia assinada externamente." },
+    { "title": "03 · Registrar a entrega", "text": "Guarde o comprovante separado do documento." }
+  ]
+}

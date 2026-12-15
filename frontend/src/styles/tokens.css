@@ -1,0 +1,56 @@
+@font-face {
+  font-family: Manrope;
+  src: url("@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playfair Display";
+  src: url("@fontsource-variable/playfair-display/files/playfair-display-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playfair Display";
+  src: url("@fontsource-variable/playfair-display/files/playfair-display-latin-wght-italic.woff2") format("woff2");
+  font-style: italic;
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+:root {
+  --paper: #fff9f3;
+  --canvas: #fbf8f7;
+  --surface: #fff;
+  --ink: #30213b;
+  --muted: #685c6b;
+  --plum: #57244f;
+  --berry: #93285e;
+  --blush: #faecf2;
+  --lavender: #f5eef6;
+  --leaf: #245c50;
+  --mint: #e6f3ed;
+  --danger: #982e40;
+  --danger-bg: #fff0ef;
+  --edge: #e9dfe5;
+  --control-edge: #9b8897;
+  --display: "Playfair Display", Georgia, serif;
+  --body: Manrope, system-ui, sans-serif;
+  --small: .8125rem;
+  --label: .875rem;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --inset: clamp(1rem, 2.4vw, 2rem);
+  --radius: .75rem;
+  --radius-panel: 1.35rem;
+  --pill: 99rem;
+  --shadow: 0 6px 28px #42193609, 0 1px 3px #42193605;
+  --control: 2.875rem;
+  --speed: 160ms ease;
+}

@@ -7,7 +7,8 @@ import { Header } from "../components/Header";
 import { Hero } from "../components/Hero";
 
 export function HomePage() {
-  const [contents, setContents] = useState([]);
+  const [contents, setContents] = useState(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     document.title = "Thais Coletto | Psicóloga";
@@ -19,7 +20,7 @@ export function HomePage() {
         setContents(data);
       } catch {
         if (!active) return;
-        setContents([]);
+        setError("Não foi possível carregar os textos. Tente novamente mais tarde.");
       }
     }
     load();
@@ -41,7 +42,7 @@ export function HomePage() {
           </div>
         </section>
         <BookingCalendar />
-        <FeaturedContent contents={contents} />
+        <FeaturedContent error={error} contents={contents} />
       </main>
       <Footer />
     </div>
