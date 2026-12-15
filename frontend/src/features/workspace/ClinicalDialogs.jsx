@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Notice } from "../../ui/DesignSystem";
+import { download } from "../platform/shared";
 import { AppointmentRow } from "./Agenda";
 import { id, ordered, dateLabel, replace, root, today } from "./demo";
 import { StandaloneDraft } from "./Patients";
 import { newProgress, ProgressContent } from "./Progress";
+import { workspaceApi } from "./remote";
 import { ActionLink, Button, Dialog, useDemo } from "./shared";
 
 function SaveForm({ children, onSave, label }) {
-  const { error } = useDemo();
+  const { error, busy } = useDemo();
   return (
     <form className="stack" onSubmit={(event) => {
       event.preventDefault();
@@ -17,23 +19,25 @@ function SaveForm({ children, onSave, label }) {
     }}>
       <Notice>{error}</Notice>
       {children}
-      <div><Button type="submit" primary>{label}</Button></div>
+      <div><Button type="submit" primary disabled={busy}>{label}</Button></div>
     </form>
   );
 }
 
 function Addendum({ record, close }) {
   const { save, author } = useDemo();
+  const [addendumId] = useState(id);
   return (
     <Dialog title="Registrar adendo" close={close}>
       <p>O adendo será incluído na evolução de {dateLabel(record.date)}.</p>
-      <SaveForm label="Salvar adendo" onSave={({ text }) => {
-        if (save((data) => ({
+      <SaveForm label="Salvar adendo" onSave={async ({ text }) => {
+        const addendum = { id: addendumId, text, author, created: new Date().toISOString() };
+        if (await save((data) => ({
           ...data,
           progress: data.progress.map((progress) => progress.id === record.id ? {
-            ...progress, addenda: [...progress.addenda, { id: id(), text, author, created: new Date().toISOString() }]
+            ...progress, addenda: [...progress.addenda, addendum]
           } : progress)
-        }))) close();
+        }), { url: workspaceApi + "/progress/" + record.id + "/addenda", body: addendum })) close();
       }}>
         <label>Adendo<textarea name="text" rows={6} maxLength={5000} required /></label>
       </SaveForm>
@@ -69,17 +73,31 @@ function ViewProgress({ record: original, close }) {
 }
 
 function ViewDocument({ document: initial, close }) {
-  const { data, save, error } = useDemo();
+  const { data, save, error, live } = useDemo();
+  const [downloadError, setDownloadError] = useState("");
   const document = data.documents.find(({ id }) => id === initial.id) || initial;
   const patient = data.patients.find(({ id }) => id === document.patientId);
   const next = { "Aguardando assinatura": "Assinado", Assinado: "Disponibilizado" }[document.status];
   return (
     <Dialog title={document.title} close={close}>
-      <Notice>{error}</Notice>
+      <Notice>{error || downloadError}</Notice>
       <p className="muted">{patient?.name} · v{document.version} · {dateLabel(document.date)}</p>
       <div><span className="badge">{document.status}</span></div>
-      <p className="v4-prose">{document.text}</p>
-      {next && !patient.archived && (
+      {document.text && <p className="v4-prose">{document.text}</p>}
+      {document.report && (
+        <div><ActionLink to={"/profissional?case=" + document.id} target="_blank" rel="noreferrer">Abrir laudo e versões</ActionLink></div>
+      )}
+      {document.attachment && (
+        <div><Button onClick={async () => {
+          try {
+            await download(workspaceApi + "/attachments/" + document.id, "documento.pdf");
+            setDownloadError("");
+          } catch (err) {
+            setDownloadError(err.message);
+          }
+        }}>Baixar PDF</Button></div>
+      )}
+      {!live && next && !patient.archived && (
         <div><Button onClick={() => save((data) => ({
           ...data, documents: replace(data.documents, { ...document, status: next })
         }))}>{next === "Assinado" ? "Simular assinatura" : "Simular disponibilização"}</Button></div>
@@ -94,9 +112,10 @@ function AddTimelineEvent({ patient, prior, type, close }) {
   const collection = plan ? "plans" : "milestones";
   return (
     <Dialog title={plan ? "Plano terapêutico" : "Registrar marco ou contato"} close={close}>
-      <SaveForm label={plan ? "Salvar revisão" : "Registrar na linha do tempo"} onSave={(values) => {
+      <SaveForm label={plan ? "Salvar revisão" : "Registrar na linha do tempo"} onSave={async (values) => {
         const event = { id: id(), patientId: patient.id, created: today(), ...values };
-        if (save((data) => ({ ...data, [collection]: [...data[collection], event] }))) close();
+        if (await save((data) => ({ ...data, [collection]: [...data[collection], event] }),
+          { url: workspaceApi + "/" + collection, body: event })) close();
       }}>
         <label>Data efetiva<input name="date" type="date" defaultValue={today()} max={today()} required /></label>
         {plan ? (
@@ -123,7 +142,7 @@ function Standalone({ patient, close }) {
 }
 
 function Archive({ patient, close }) {
-  const { data, save, error } = useDemo();
+  const { data, save, error, busy } = useDemo();
   const navigate = useNavigate();
   const hasActive = data.appointments.some((item) => item.patientId === patient.id &&
     ["scheduled", "confirmed", "waiting", "inSession"].includes(item.status) && (item.date >= today() || item.status === "inSession"));
@@ -133,10 +152,10 @@ function Archive({ patient, close }) {
       <Notice>{error}</Notice>
       <div className="actions">
         <Button onClick={close}>Voltar</Button>
-        <Button primary disabled={hasActive} onClick={() => {
-          if (save((data) => ({
+        <Button primary disabled={hasActive || busy} onClick={async () => {
+          if (await save((data) => ({
             ...data, patients: replace(data.patients, { ...patient, archived: true, status: "Arquivado" })
-          }))) {
+          }), { url: "/professional/patients/" + patient.id + "/access", body: { action: "archive", confirmed: true } })) {
             close();
             navigate(root + "/pacientes/" + patient.id);
           }

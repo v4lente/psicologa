@@ -5,7 +5,7 @@ import {
   NotebookTabs, Settings, UserRound, Users
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { EmptyState, Notice } from "../../ui/DesignSystem";
+import { EmptyState, Loading, Notice } from "../../ui/DesignSystem";
 import { Agenda, Day } from "./Agenda";
 import { AppointmentDialog, DocumentDialog, PatientDialog, ReceptionDialog } from "./AppointmentDialogs";
 import { clinicalDialogs } from "./ClinicalDialogs";
@@ -13,6 +13,7 @@ import ClinicalSession from "./ClinicalSession";
 import { replace, root, useDemoStore } from "./demo";
 import { Reports, Templates } from "./Library";
 import { canOpenWorkspace } from "./navigation";
+import { useRemoteWorkspace, workspaceApi } from "./remote";
 import { PatientList, PatientProfile } from "./Patients";
 import { ActionLink, Button, DemoContext, Dialog, useDemo } from "./shared";
 import "./workspace.css";
@@ -28,7 +29,7 @@ const links = [
 ];
 
 function AttendanceStatus({ item, status, close }) {
-  const { changeAppointment, error } = useDemo();
+  const { changeAppointment, error, busy } = useDemo();
   const title = status === "cancelled" ? "Cancelar consulta" : "Registrar falta";
   return (
     <Dialog title={title} close={close}>
@@ -36,7 +37,7 @@ function AttendanceStatus({ item, status, close }) {
       <p>A situação da consulta será registrada no histórico do paciente.</p>
       <div className="actions">
         <Button onClick={close}>Voltar</Button>
-        <Button primary onClick={() => { if (changeAppointment(item, status)) close(); }}>{title}</Button>
+        <Button primary disabled={busy} onClick={async () => { if (await changeAppointment(item, status)) close(); }}>{title}</Button>
       </div>
     </Dialog>
   );
@@ -84,12 +85,15 @@ function SettingsPage({ admin, features }) {
   );
 }
 
-function DemoWorkspace({ user, logout, features }) {
+function Workspace({ user, logout, features }) {
   const admin = features.platform ? user.roles.includes("admin") : user.role === "admin";
-  const { data, save, error } = useDemoStore(user.id || user.sub);
+  const { pathname } = useLocation();
+  const live = Boolean(features.workspace);
+  const demo = useDemoStore(user.id || user.sub, !live);
+  const remote = useRemoteWorkspace(live, pathname);
+  const { data, save, error, busy, loadError, refresh } = live ? remote : demo;
   const [modal, setModal] = useState(null);
   const [transitionError, setTransitionError] = useState("");
-  const { pathname } = useLocation();
   const close = () => setModal(null);
   const open = (kind, props) => {
     setTransitionError("");
@@ -112,9 +116,15 @@ function DemoWorkspace({ user, logout, features }) {
       return false;
     }
     setTransitionError("");
-    return save((state) => ({ ...state, appointments: replace(state.appointments, { ...live, ...values, status }) }));
+    return save((state) => ({ ...state, appointments: replace(state.appointments, { ...live, ...values, status }) }), {
+      url: workspaceApi + "/appointments/" + item.id + "/state",
+      body: { status, patientId: values.patientId, confirmed: values.patientId ? true : undefined }
+    });
   }
-  const context = { data, save, error: transitionError || error, open, changeAppointment, author: user.name, hasPlatform: features.platform };
+  const context = {
+    data, save, error: transitionError || error, open, changeAppointment, author: user.name,
+    hasPlatform: features.platform, live, busy, refresh
+  };
   return (
     <DemoContext.Provider value={context}>
       <div className="v4">
@@ -138,15 +148,17 @@ function DemoWorkspace({ user, logout, features }) {
                 </NavLink>
               ))}
             </nav>
-            {admin && <Link className="v4-admin-link" to="/admin"><Settings aria-hidden="true" />Administração</Link>}
+            {(admin || live) && <Link className="v4-admin-link" to="/admin"><Settings aria-hidden="true" />{admin ? "Administração" : "Disponibilidade"}</Link>}
           </aside>
           <main id="v4-main" className="v4-main clinic" tabIndex={-1}>
-            <div className="v4-demo-banner">
+            {!live && <div className="v4-demo-banner">
               <FlaskConical aria-hidden="true" />
               <p><strong>Demonstração V4</strong> · Use somente dados fictícios. As alterações ficam nesta aba.</p>
-            </div>
+            </div>}
             {!activeModal && <Notice>{context.error}</Notice>}
-            <Routes>
+            {loadError && <Button onClick={refresh}>Recarregar dados</Button>}
+            {!data && !loadError && <Loading />}
+            {data && <Routes>
               <Route index element={<Day name={user.name.split(" ")[0]} />} />
               <Route path="agenda" element={<Agenda />} />
               <Route path="pacientes" element={<PatientList />} />
@@ -157,11 +169,11 @@ function DemoWorkspace({ user, logout, features }) {
               <Route path="modelos" element={<Templates reportsEnabled={features.platform && features.templates} admin={admin} />} />
               <Route path="configuracoes" element={<SettingsPage admin={admin} features={features} />} />
               <Route path="*" element={<EmptyState title="Página não encontrada." />} />
-            </Routes>
+            </Routes>}
           </main>
         </div>
       </div>
-      {Modal && <Modal key={activeModal.kind} {...activeModal.props} close={close} />}
+      {data && Modal && <Modal key={activeModal.kind} {...activeModal.props} close={close} />}
     </DemoContext.Provider>
   );
 }
@@ -169,5 +181,5 @@ function DemoWorkspace({ user, logout, features }) {
 export default function ClinicalWorkspace() {
   const { user, logout, features } = useAuth();
   if (!canOpenWorkspace(user, features)) return <Navigate to="/admin" replace />;
-  return <DemoWorkspace key={user.id || user.sub} user={user} logout={logout} features={features} />;
+  return <Workspace key={(user.id || user.sub) + ":" + Boolean(features.workspace)} user={user} logout={logout} features={features} />;
 }

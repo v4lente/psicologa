@@ -92,8 +92,11 @@ export function Timer({ start }) {
   return <span className="v4-clock"><Clock3 aria-hidden="true" /><time>{elapsed(start, now)}</time></span>;
 }
 
-export function MeetLink() {
-  return <a href="https://meet.google.com/" className="btn btn-ghost" target="_blank" rel="noreferrer"><Video aria-hidden="true" />Abrir Google Meet</a>;
+export function MeetLink({ appointment }) {
+  const { live } = useDemo();
+  const url = live ? appointment?.meet : "https://meet.google.com/";
+  if (!url?.startsWith("https://meet.google.com/")) return null;
+  return <a href={url} className="btn btn-ghost" target="_blank" rel="noreferrer"><Video aria-hidden="true" />Abrir Google Meet</a>;
 }
 
 export function dateWindow(date, view) {

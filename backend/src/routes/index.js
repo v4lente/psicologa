@@ -13,6 +13,7 @@ import { protectWrites } from "../modules/platform/sessions.js";
 import { accounts, professionals } from "../modules/platform/accounts.js";
 import { patients, portal } from "../modules/platform/patients.js";
 import { templates } from "../modules/platform/templates.js";
+import { workspace } from "../modules/platform/workspace.js";
 
 const router = Router();
 if (env.platform) {
@@ -32,6 +33,7 @@ if (env.platform) {
   });
   router.use("/admin/professionals", professionals);
   router.use("/professional", authMiddleware, requireRole("professional"));
+  if (env.workspace) router.use("/professional/workspace", workspace);
   router.use("/professional", patients);
   if (env.templates) {
     router.use("/admin/templates", templates("global"));

@@ -3,6 +3,7 @@ import { FilePenLine, LockKeyhole } from "lucide-react";
 import { Notice } from "../../ui/DesignSystem";
 import Editor from "../platform/Editor";
 import { blankDoc, builtInTemplates, dateLabel, docText, id, replace, today } from "./demo";
+import { workspaceApi } from "./remote";
 import { Button, Dialog, SectionHeading, useDemo } from "./shared";
 
 export function newProgress({ patientId, appointment, author, template = builtInTemplates[0] }) {
@@ -36,7 +37,7 @@ export function ProgressContent({ record }) {
 }
 
 export function ProgressEditor({ record, change, saveRecord, archived = false }) {
-  const { data, open } = useDemo();
+  const { data, open, busy, error } = useDemo();
   const [feedback, setFeedback] = useState("");
   const [confirm, setConfirm] = useState(false);
   const standalone = !record.appointmentId;
@@ -53,7 +54,7 @@ export function ProgressEditor({ record, change, saveRecord, archived = false })
       </div>
     );
   }
-  function submit(finalize) {
+  async function submit(finalize) {
     if (standalone && (!record.date || record.date > today() || !record.context?.trim())) {
       setFeedback("Informe a data efetiva e o contexto do registro.");
       return;
@@ -62,7 +63,7 @@ export function ProgressEditor({ record, change, saveRecord, archived = false })
       setFeedback("Preencha a evolução antes de finalizar.");
       return;
     }
-    if (saveRecord(finalize)) {
+    if (await saveRecord(finalize)) {
       setFeedback("Rascunho salvo.");
       setConfirm(false);
     }
@@ -111,16 +112,16 @@ export function ProgressEditor({ record, change, saveRecord, archived = false })
       ))}
       <div className="v4-save-line" aria-live="polite">{feedback}</div>
       <div className="actions">
-        <Button onClick={() => submit(false)}>Salvar rascunho</Button>
-        <Button primary disabled={!nonempty} onClick={() => { setFeedback(""); setConfirm(true); }}>Finalizar evolução</Button>
+        <Button disabled={busy} onClick={() => submit(false)}>Salvar rascunho</Button>
+        <Button primary disabled={!nonempty || busy} onClick={() => { setFeedback(""); setConfirm(true); }}>Finalizar evolução</Button>
       </div>
       {confirm && (
         <Dialog title="Finalizar evolução" close={() => setConfirm(false)}>
           <p>A evolução será preservada. Registre futuras correções por adendo.</p>
-          <Notice>{feedback === "Rascunho salvo." ? "" : feedback}</Notice>
+          <Notice>{feedback === "Rascunho salvo." ? error : feedback || error}</Notice>
           <div className="actions">
             <Button onClick={() => setConfirm(false)}>Voltar</Button>
-            <Button primary onClick={() => submit(true)}>Confirmar finalização</Button>
+            <Button primary disabled={busy} onClick={() => submit(true)}>Confirmar finalização</Button>
           </div>
         </Dialog>
       )}
@@ -139,5 +140,8 @@ export function storeProgress(save, record, finalized) {
         ...(finalized && { finalizedOn: new Date().toISOString() })
       })
     };
+  }, {
+    url: workspaceApi + "/progress/" + record.id, method: "PUT",
+    body: { ...record, revision: record.revision || 0, finalized }
   });
 }

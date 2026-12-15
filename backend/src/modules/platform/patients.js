@@ -51,7 +51,7 @@ const careFields = z
   .refine((p) => !p.end || p.end >= p.start);
 const verified = z.object({ confirmed: z.literal(true) });
 const key = env.platform ? decodeClinicalKey(process.env.CLINICAL_ENCRYPTION_KEY) : null;
-const readBody = (row) => JSON.parse(decrypt(key, row.body, row.id + ":" + row.version + ":body"));
+export const readReportBody = (row) => JSON.parse(decrypt(key, row.body, row.id + ":" + row.version + ":body"));
 const appointmentColumns =
   "a.id,DATE_FORMAT(a.date,'%Y-%m-%d') AS date,TIME_FORMAT(a.start_time,'%H:%i') AS startTime,TIME_FORMAT(a.end_time,'%H:%i') AS endTime,a.status,u.name AS professional,IF(a.status IN ('scheduled','confirmed'),a.google_meet_link,NULL) AS meet";
 const appointmentsFor = (patient, owner) =>
@@ -185,7 +185,7 @@ patients.get(
       appointments,
       cases: cases.map((row) => {
         const { body, ...rest } = row;
-        return { ...rest, label: readBody(row).label };
+        return { ...rest, label: readReportBody(row).label };
       }),
       events
     });
@@ -298,6 +298,10 @@ patients.post(
       await transaction(async (conn) => {
         const patient = await patientFor(owner, id, conn, false, true);
         if (action === "restore" || action === "archive") {
+          if (env.workspace && action === "archive") {
+            check(!(await one("SELECT 1 FROM clinical_sessions WHERE owner_id=? AND patient_id=? AND state IN ('waiting','inSession')", [owner, id], conn)),
+              "Resolva a recepção ou o atendimento em andamento antes de arquivar.", 409);
+          }
           await rows(
             "UPDATE patient_professionals SET archived=? WHERE patient_id=? AND owner_id=?",
             [action === "archive", id, owner],
@@ -340,7 +344,7 @@ patients.get(
       : [];
     await log(owner, "unlinked_read");
     res.json({
-      cases: cases.map((r) => ({ id: r.id, label: readBody(r).label })),
+      cases: cases.map((r) => ({ id: r.id, label: readReportBody(r).label })),
       appointments: await rows(
         "SELECT id,patient_name AS name,email,DATE_FORMAT(date,'%Y-%m-%d') AS date,start_time AS time FROM appointments WHERE owner_id=? AND patient_id IS NULL ORDER BY date DESC",
         [owner]

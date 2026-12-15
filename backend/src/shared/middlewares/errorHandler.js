@@ -18,6 +18,9 @@ export function errorHandler(err, req, res, next) {
   if (err?.code === "ER_DUP_ENTRY") {
     return res.status(409).json({ error: "Registro duplicado" });
   }
+  if (["ER_LOCK_DEADLOCK", "ER_LOCK_WAIT_TIMEOUT", "ER_CHECKREAD"].includes(err?.code)) {
+    return res.status(409).json({ error: "O registro mudou durante a operação. Atualize os dados e tente novamente." });
+  }
 
   if (err?.type === "entity.too.large")
     return res.status(413).json({ error: "Arquivo ou requisição acima do limite." });

@@ -53,6 +53,7 @@ if (!resolvedDbName) {
 
 export const env = {
   platform: process.env.PLATFORM_V3 === "true",
+  workspace: process.env.PLATFORM_V3 === "true" && process.env.CLINICAL_WORKSPACE_ENABLED === "true",
   portal: process.env.PATIENT_PORTAL_ENABLED === "true",
   templates: process.env.TEMPLATES_ENABLED === "true",
   nodeEnv: process.env.NODE_ENV || "development",

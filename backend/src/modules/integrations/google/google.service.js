@@ -349,6 +349,25 @@ function getMeetLinkFromEvent(eventData) {
   return video?.uri || null;
 }
 
+export async function cancelGoogleCalendarEventForAppointment(owner, eventId) {
+  const integration = await getGoogleIntegrationByUser(owner);
+  if (!integration) throw new Error("Conta Google indisponível.");
+  const oauthClient = getOAuthClient();
+  oauthClient.setCredentials({
+    refresh_token: integration.refreshToken,
+    access_token: integration.accessToken,
+    expiry_date: integration.tokenExpiryDate
+  });
+  attachTokenAutoSave(oauthClient, integration);
+  try {
+    await google.calendar({ version: "v3", auth: oauthClient }).events.delete({
+      calendarId: "primary", eventId, sendUpdates: "all"
+    });
+  } catch (error) {
+    if (![404, 410].includes(error?.response?.status)) throw error;
+  }
+}
+
 export async function createGoogleCalendarEventForAppointment(appointment) {
   const integration = appointment.owner
     ? await getGoogleIntegrationByUser(appointment.owner)
@@ -383,13 +402,13 @@ export async function createGoogleCalendarEventForAppointment(appointment) {
       dateTime: `${appointment.date}T${appointment.endTime}:00`,
       timeZone: env.googleTimezone
     },
-    attendees: [{ email: appointment.email }],
-    conferenceData: {
+    ...(appointment.email && { attendees: [{ email: appointment.email }] }),
+    ...(appointment.mode !== "Presencial" && { conferenceData: {
       createRequest: {
         requestId: randomUUID(),
         conferenceSolutionKey: { type: "hangoutsMeet" }
       }
-    }
+    } })
   };
 
   const response = await calendarApi.events.insert({

@@ -448,3 +448,24 @@ Para a primeira versão, considero que o próprio psicólogo fará a recepção,
 Manteremos a identidade visual da V2, com tons de ameixa, rosa e verde, tipografia Manrope e Playfair Display, componentes responsivos e maior aproveitamento do espaço disponível nas telas profissionais.
 
 **A primeira entrega deverá ser um protótipo navegável com dados fictícios**, permitindo avaliar a rotina de trabalho antes de investir na implementação definitiva dos novos registros clínicos.
+
+## 9. Ativação da área de trabalho clínica
+
+A área clínica usa a instalação da V3 e a mesma chave em `CLINICAL_ENCRYPTION_KEY`. Com a V4 clínica ativa, **Meu dia** em `/profissional/v4` abre a agenda individual da conta conectada. Os registros gerados na demonstração pertencem à sessão do navegador.
+
+1. Preserve um backup recuperável da V3 e a chave clínica da instalação. Aplique a atualização em uma janela sem gravações na agenda.
+2. A partir de `backend/`, execute `npm run migrate:workspace` com as credenciais de migração. A migração cria as tabelas clínicas e acrescenta modalidade e vínculo de retorno à tabela de consultas. Ela pode ser reexecutada. As consultas, os pacientes e os laudos anteriores são lidos das tabelas existentes.
+3. Configure `CLINICAL_WORKSPACE_ENABLED=true` com `PLATFORM_V3=true`. Publique a compilação do frontend e reinicie o backend. Em `/api/health`, verifique `bootstrap.ready` e confirme que `features.workspace` aparece como `true` em `/api/auth/session`.
+4. Entre com a conta de psicólogo. Use **Modelos de evolução** para templates do prontuário. Os modelos e a assinatura de laudos permanecem disponíveis pelo módulo de documentos da V3, com as respectivas variáveis de ativação.
+
+Para interromper o uso da área clínica, encerre os atendimentos ativos antes de desativar `CLINICAL_WORKSPACE_ENABLED`. Os registros da V4 ficam no banco e voltam a aparecer ao reativar a área clínica.
+
+### Testes de integração
+
+Execute a suíte em um servidor MariaDB ou MySQL descartável em `127.0.0.1`. Use um schema com prefixo `v3_test_workspace_`, configure a chave de teste, habilite V3, V4, laudos e portal, mantenha os provedores de mensagens desativados e defina `RUN_PLATFORM_INTEGRATION=1` e `RUN_WORKSPACE_INTEGRATION=1`. A suíte prepara o banco e exercita as migrações e as APIs HTTP.
+
+```sh
+node --test test/workspace.integration.test.js
+```
+
+A suíte verifica recepção, vínculo de agendamento do site, concorrência de anotações, recuperação com outra sessão, evolução retroativa, finalização, adendos, buscas por período pela API, arquivos vinculados, retornos, isolamento e modo de leitura para acompanhamentos arquivados.

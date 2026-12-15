@@ -4,14 +4,15 @@ import { Plus } from "lucide-react";
 import { EmptyState, Notice } from "../../ui/DesignSystem";
 import Editor from "../platform/Editor";
 import { blankDoc, builtInTemplates, dateLabel, id, ordered } from "./demo";
+import { workspaceApi } from "./remote";
 import { Button, Dialog, SectionHeading, useDemo } from "./shared";
 
 export function Reports() {
-  const { data, open } = useDemo();
+  const { data, open, live } = useDemo();
   const documents = ordered(data.documents.filter(({ status }) => status !== "Anexado")).reverse();
   return (
     <div className="stack">
-      <header className="v4-page-heading"><h1>Laudos</h1><p className="muted">Acompanhe os documentos e as assinaturas da demonstração.</p></header>
+      <header className="v4-page-heading"><h1>Laudos</h1><p className="muted">{live ? "Acompanhe os documentos e as assinaturas." : "Acompanhe os documentos e as assinaturas da demonstração."}</p></header>
       <section className="panel stack">
         <SectionHeading title="Documentos clínicos" />
         {documents.length ? documents.map((item) => (
@@ -27,7 +28,7 @@ export function Reports() {
 }
 
 export function Templates({ reportsEnabled, admin }) {
-  const { data, save, error } = useDemo();
+  const { data, save, error, busy } = useDemo();
   const [creating, setCreating] = useState(false);
   const [instructions, setInstructions] = useState(blankDoc);
   const [invalid, setInvalid] = useState(false);
@@ -57,18 +58,20 @@ export function Templates({ reportsEnabled, admin }) {
       {creating && (
         <Dialog title="Novo modelo de evolução" close={() => setCreating(false)}>
           <Notice>{invalid ? "Informe um nome e pelo menos um campo." : error}</Notice>
-          <form className="stack" onSubmit={(event) => {
+          <form className="stack" onSubmit={async (event) => {
             event.preventDefault();
             const values = new FormData(event.currentTarget);
             const name = values.get("name").trim();
             const fields = [...new Set(values.get("fields").split("\n").map((field) => field.trim()).filter(Boolean))];
             if (!name || !fields.length) { setInvalid(true); return; }
-            if (save((data) => ({ ...data, templates: [...data.templates, { id: id(), name, fields, instructions }] }))) setCreating(false);
+            const model = { id: id(), name, fields, instructions };
+            if (await save((data) => ({ ...data, templates: [...data.templates, model] }),
+              { url: workspaceApi + "/templates", body: model })) setCreating(false);
           }}>
             <label>Nome do modelo<input name="name" maxLength={80} required /></label>
             <label>Campos, um por linha<textarea name="fields" rows={5} maxLength={500} required /></label>
             <div className="stack"><strong>Instruções do modelo</strong><Editor compact content={instructions} onChange={setInstructions} label="Instruções do modelo" /></div>
-            <div><Button primary type="submit">Salvar modelo</Button></div>
+            <div><Button primary type="submit" disabled={busy}>Salvar modelo</Button></div>
           </form>
         </Dialog>
       )}

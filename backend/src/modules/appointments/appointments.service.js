@@ -1,15 +1,34 @@
-import { publicOwner, transaction, one, timeline, patientFor } from "../platform/common.js";
+import { publicOwner, transaction, one, rows, timeline, patientFor, check, env } from "../platform/common.js";
 import { db } from "../../config/db.js";
 import { AppError } from "../../shared/errors/AppError.js";
 import { ensureSlotIsAvailable } from "../availability/availability.service.js";
-import { createGoogleCalendarEventForAppointment } from "../integrations/google/google.service.js";
+import {
+  cancelGoogleCalendarEventForAppointment, createGoogleCalendarEventForAppointment
+} from "../integrations/google/google.service.js";
 import { sendAppointmentWhatsappMessage } from "../integrations/whatsapp/whatsapp.service.js";
 
 export async function createAppointment(payload, scope) {
   const owner = scope?.owner ?? (await publicOwner());
+  const clinical = scope?.workspace;
   const { slot, result } = await transaction(async (conn) => {
     if (owner) await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);
     if (scope) await patientFor(owner, scope.patient, conn, true);
+    if (clinical?.returnFor) {
+      const source = await one("SELECT patient_id FROM appointments WHERE id=? AND owner_id=?", [clinical.returnFor, owner], conn);
+      check(source?.patient_id === scope.patient);
+    }
+    if (clinical?.replaces) {
+      const prior = await one(`SELECT a.patient_id,a.status,s.state FROM appointments a
+        LEFT JOIN clinical_sessions s ON s.appointment_id=a.id WHERE a.id=? AND a.owner_id=? FOR UPDATE`,
+        [clinical.replaces, owner], conn);
+      check(prior && (!prior.patient_id || prior.patient_id === scope.patient));
+      check(!["waiting", "inSession", "completed"].includes(prior.state || prior.status),
+        "Resolva o atendimento antes de reagendar.", 409);
+      if (prior.status !== "cancelled") {
+        await rows("UPDATE appointments SET status='cancelled' WHERE id=?", [clinical.replaces], conn);
+        if (prior.patient_id) await timeline(owner, scope.patient, "cancelled", clinical.replaces, conn);
+      }
+    }
     const slot = await ensureSlotIsAvailable(payload.date, payload.startTime, owner, conn);
     const [result] = await conn.execute(
       "INSERT INTO appointments(patient_name,email,phone,date,start_time,end_time,status" +
@@ -27,11 +46,14 @@ export async function createAppointment(payload, scope) {
         ...(owner ? [owner, scope?.patient || null] : [])
       ]
     );
+    if (clinical) await rows("UPDATE appointments SET clinical_modality=?,return_for=? WHERE id=?",
+      [clinical.mode, clinical.returnFor || null, result.insertId], conn);
     if (scope) await timeline(owner, scope.patient, "scheduled", result.insertId, conn);
     return { slot, result };
   });
   const appointment = {
     owner,
+    mode: clinical?.mode,
     id: result.insertId,
     patientName: payload.patientName,
     email: payload.email,
@@ -40,6 +62,7 @@ export async function createAppointment(payload, scope) {
     startTime: payload.startTime,
     endTime: slot.endTime
   };
+  if (clinical?.replaces) await removeCancelledAppointmentEvent(owner, clinical.replaces);
 
   let googleResult = {
     status: "not_configured",
@@ -64,10 +87,12 @@ export async function createAppointment(payload, scope) {
     error: null
   };
   try {
-    whatsappResult = await sendAppointmentWhatsappMessage({
-      ...appointment,
-      meetLink: googleResult.meetLink
-    });
+    if (appointment.phone) {
+      whatsappResult = await sendAppointmentWhatsappMessage({
+        ...appointment,
+        meetLink: googleResult.meetLink
+      });
+    }
   } catch (error) {
     whatsappResult = {
       status: "failed",
@@ -104,6 +129,7 @@ export async function createAppointment(payload, scope) {
       result.insertId
     ]
   );
+  if (env.workspace && googleResult.eventId) await removeCancelledAppointmentEvent(owner, result.insertId);
 
   return {
     id: result.insertId,
@@ -111,6 +137,19 @@ export async function createAppointment(payload, scope) {
     googleCalendarStatus: googleResult.status,
     whatsappStatus: whatsappResult.status
   };
+}
+
+export async function removeCancelledAppointmentEvent(owner, id) {
+  const appointment = await one("SELECT google_event_id FROM appointments WHERE id=? AND owner_id=? AND status='cancelled'", [id, owner]);
+  if (!appointment?.google_event_id) return;
+  try {
+    await cancelGoogleCalendarEventForAppointment(owner, appointment.google_event_id);
+    await rows("UPDATE appointments SET google_meet_link=NULL,google_event_id=NULL WHERE id=? AND owner_id=? AND status='cancelled'",
+      [id, owner]);
+  } catch {
+    await rows("UPDATE appointments SET integration_error=? WHERE id=? AND owner_id=? AND status='cancelled'",
+      ["Falha ao cancelar evento no Google Calendar.", id, owner]);
+  }
 }
 
 export async function listAppointments({ owner, dateFrom, dateTo, status }) {
@@ -166,6 +205,14 @@ export async function listAppointments({ owner, dateFrom, dateTo, status }) {
 
 export async function updateAppointmentStatus(id, status, owner) {
   await transaction(async (conn) => {
+    if (owner && env.workspace) {
+      await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);
+      const appointment = await one("SELECT patient_id FROM appointments WHERE id=? AND owner_id=?", [id, owner], conn);
+      check(appointment, "Agendamento não encontrado.");
+      if (appointment.patient_id) await patientFor(owner, appointment.patient_id, conn, true);
+      check(!(await one("SELECT 1 FROM clinical_sessions WHERE appointment_id=? AND owner_id=?", [id, owner], conn)),
+        "Atualize a situação deste atendimento pela área de trabalho V4.", 409);
+    }
     if (owner && status !== "cancelled") {
       await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);
       const conflicts = await one(

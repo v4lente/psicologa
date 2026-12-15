@@ -6,6 +6,7 @@ import { AppointmentList } from "./Agenda";
 import { PatientForm } from "./AppointmentDialogs";
 import { age, dateLabel, isPending, ordered, replace, root } from "./demo";
 import { ProgressEditor, storeProgress } from "./Progress";
+import { savePatient } from "./remote";
 import { ActionLink, Avatar, Back, Button, SectionHeading, useDemo } from "./shared";
 import { Timeline } from "./Timeline";
 
@@ -77,8 +78,8 @@ export function StandaloneDraft({ record, finish }) {
   return (
     <div className="stack">
       <Notice>{error}</Notice>
-      <ProgressEditor record={draft} change={setDraft} saveRecord={(finalized) => {
-        const saved = storeProgress(save, draft, finalized);
+      <ProgressEditor record={draft} change={setDraft} saveRecord={async (finalized) => {
+        const saved = await storeProgress(save, draft, finalized);
         if (saved) finish();
         return saved;
       }} />
@@ -156,12 +157,12 @@ function Plans({ patient }) {
 }
 
 function Registration({ patient }) {
-  const { save, open, error } = useDemo();
+  const { save, open, error, live } = useDemo();
   const [updated, setUpdated] = useState(false);
   return (
     <section className="panel stack">
       <SectionHeading title="Cadastro" />
-      {patient.archived ? (
+      {patient.archived || (live && !patient.primary) ? (
         <dl className="v4-description">
           <dt>Nome</dt><dd>{patient.name}</dd><dt>Nascimento</dt><dd>{dateLabel(patient.birth)}</dd>
           <dt>E-mail</dt><dd>{patient.email || "—"}</dd><dt>Telefone</dt><dd>{patient.phone || "—"}</dd>
@@ -170,8 +171,8 @@ function Registration({ patient }) {
         <>
           <Notice>{error}</Notice>
           <Notice type="success">{updated && "Cadastro atualizado."}</Notice>
-          <PatientForm key={patient.id} patient={patient} onSave={(values) =>
-            setUpdated(save((data) => ({ ...data, patients: replace(data.patients, values) })))} />
+          <PatientForm key={patient.id} patient={patient} onSave={async (values) =>
+            setUpdated(Boolean(await savePatient(save, values, true)))} />
           <div><Button onClick={() => open("archive", { patient })}>Arquivar acompanhamento</Button></div>
         </>
       )}
@@ -180,8 +181,14 @@ function Registration({ patient }) {
 }
 
 function Portal({ patient }) {
-  const { save, hasPlatform } = useDemo();
+  const { save, hasPlatform, live } = useDemo();
   const setStatus = (portal) => save((data) => ({ ...data, patients: replace(data.patients, { ...patient, portal }) }));
+  if (live) return (
+    <section className="panel stack">
+      <SectionHeading title="Acesso ao portal" />
+      <div><ActionLink to={"/profissional/pacientes/" + patient.id}>Gerenciar acesso na ficha do paciente</ActionLink></div>
+    </section>
+  );
   return (
     <section className="panel stack">
       <SectionHeading title="Acesso ao portal"><span className="badge">{patient.portal}</span></SectionHeading>

@@ -22,6 +22,17 @@ async function bootstrapDependencies() {
       if (env.platform) {
         await db.query("SELECT owner_id,patient_id FROM appointments LIMIT 0");
         await db.query("SELECT template_id,template_version FROM clinical_report_versions LIMIT 0");
+        if (env.workspace) {
+          await db.query(`SELECT a.clinical_modality,a.return_for FROM appointments a
+            LEFT JOIN clinical_sessions s ON s.appointment_id=a.id
+            LEFT JOIN session_notes n ON n.appointment_id=s.appointment_id
+            LEFT JOIN clinical_progress p ON p.appointment_id=a.id
+            LEFT JOIN clinical_progress_addenda d ON d.progress_id=p.id
+            LEFT JOIN treatment_plans t ON t.patient_id=a.patient_id
+            LEFT JOIN clinical_milestones m ON m.patient_id=a.patient_id
+            LEFT JOIN progress_templates pt ON pt.owner_id=a.owner_id
+            LEFT JOIN clinical_attachments ca ON ca.patient_id=a.patient_id LIMIT 0`);
+        }
         const [[pendingCare]] = await db.query(
           `SELECT 1 FROM patients WHERE primary_owner_id IS NULL
            UNION ALL SELECT 1 FROM patient_professionals WHERE care IS NULL OR archived IS NULL LIMIT 1`

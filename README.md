@@ -224,13 +224,13 @@ Aplicacao atual:
 
 Consulte o [guia de implantação, operação e recuperação da V3](docs/plataforma-v3.md). A ativação exige migração explícita e configuração de contas. O build mantém a V2 como padrão.
 
-## V4 | Demonstração da área de trabalho clínica
+## V4 | Área de trabalho clínica
 
-No painel administrativo legado, acesse **Área de trabalho V4** ou **Modelos de evolução** no cabeçalho. Com a V3 ativa, entre com uma conta de psicólogo e use os atalhos **Meu dia** e **Modelos de evolução**. A demonstração abre em `/profissional/v4` e usa pacientes e consultas fictícios. Os rascunhos e as demais alterações permanecem na mesma aba ao recarregar a página.
+Com a V3 ativa, aplique `npm run migrate:workspace` em `backend/`, configure `CLINICAL_WORKSPACE_ENABLED=true` e reinicie a aplicação. Entre com uma conta de psicólogo e abra **Meu dia** em `/profissional/v4`. A agenda usa as consultas e os pacientes já vinculados à conta. Evoluções, notas e anexos são gravados no banco com a chave clínica da V3.
 
-Em **Modelos de evolução**, clique em **Novo modelo** para definir campos e instruções que podem ser usados nas evoluções clínicas da demonstração. Para criar modelos de laudo, habilite a biblioteca da V3 conforme o [guia de implantação](docs/plataforma-v3.md). Use **Meus modelos** para modelos privados ou **Modelos globais** para distribuir modelos à equipe.
+Em **Modelos de evolução**, clique em **Novo modelo** para definir campos e instruções. Para criar modelos de laudo, habilite a biblioteca da V3 conforme o [guia de implantação](docs/plataforma-v3.md). Use **Meus modelos** para modelos privados ou **Modelos globais** para distribuir modelos à equipe.
 
-Use somente dados fictícios. Os registros da demonstração ficam no armazenamento de sessão do navegador. A implantação clínica definitiva está descrita na [especificação da V4](docs/plataforma-v4.md).
+Com a persistência desativada, a mesma rota oferece a demonstração com pacientes fictícios e alterações na aba do navegador. Consulte o [procedimento de atualização e testes da V4](docs/plataforma-v4.md#9-ativação-da-área-de-trabalho-clínica).
 
 ## V2 | Site e área profissional (homologação)
 

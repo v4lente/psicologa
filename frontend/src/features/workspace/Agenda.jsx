@@ -15,7 +15,7 @@ const agendaUrl = root + "/agenda";
 const inSession = (appointment) => root + "/atendimento/" + appointment.id;
 
 export function AppointmentRow({ item, showDate = false }) {
-  const { data, open, changeAppointment } = useDemo();
+  const { data, open, changeAppointment, busy, live } = useDemo();
   const person = data.patients.find(({ id }) => id === item.patientId);
   const name = person?.social || person?.name || item.guest;
   const record = data.progress.find((progress) => progress.appointmentId === item.id);
@@ -28,14 +28,15 @@ export function AppointmentRow({ item, showDate = false }) {
         <Avatar name={name} tone={data.patients.indexOf(person) + 1} />
         <div>
           {person ? <Link className="v4-person-name" to={root + "/pacientes/" + person.id}>{name}</Link> : <strong>{name}</strong>}
-          <small>{item.mode === "Online" ? <Video aria-hidden="true" /> : <MapPin aria-hidden="true" />}
+          <small>{item.mode === "Online" ? <Video aria-hidden="true" /> : item.mode === "Presencial" && <MapPin aria-hidden="true" />}
             {item.mode}{!person && " · Agendado pelo site"}
           </small>
+          {item.integrationError && <small>{item.integrationError}</small>}
         </div>
       </div>
       <Status value={item.status} />
       <div className="v4-appointment-actions">
-        {editable && item.status === "scheduled" && <Button onClick={() => changeAppointment(item, "confirmed")}>Confirmar</Button>}
+        {editable && item.status === "scheduled" && <Button disabled={busy} onClick={() => changeAppointment(item, "confirmed")}>Confirmar</Button>}
         {editable && item.status === "confirmed" && <Button onClick={() => open("reception", { item })}>Receber paciente</Button>}
         {editable && item.status === "waiting" && <Button primary onClick={() => open("reception", { item })}>Iniciar atendimento</Button>}
         {item.status === "inSession" && <ActionLink primary to={inSession(item)}>Retomar atendimento</ActionLink>}
@@ -45,10 +46,10 @@ export function AppointmentRow({ item, showDate = false }) {
           <details className="v4-action-menu">
             <summary aria-label={"Mais ações para " + name}><Ellipsis aria-hidden="true" /></summary>
             <div>
-              <Button onClick={() => open("appointment", { item, patientId: item.patientId })}>Reagendar consulta</Button>
+              {(!live || item.status !== "waiting") && <Button onClick={() => open("appointment", { item, patientId: item.patientId })}>Reagendar consulta</Button>}
               <Button onClick={() => open("attendanceStatus", { item, status: "noShow" })}>Registrar falta</Button>
               <Button onClick={() => open("attendanceStatus", { item, status: "cancelled" })}>Cancelar consulta</Button>
-              {item.mode === "Online" && <MeetLink />}
+              {item.mode === "Online" && <MeetLink appointment={item} />}
             </div>
           </details>
         )}

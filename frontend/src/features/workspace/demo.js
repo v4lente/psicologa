@@ -91,9 +91,10 @@ function fixtures() {
 }
 
 // The demo uses only tab-local, fictional data. No clinical API is called here.
-export function useDemoStore(owner) {
+export function useDemoStore(owner, enabled = true) {
   const storageKey = "thais:v4:demo:1:" + owner;
   const [data, setData] = useState(() => {
+    if (!enabled) return null;
     try {
       return JSON.parse(sessionStorage.getItem(storageKey)) || fixtures();
     } catch {

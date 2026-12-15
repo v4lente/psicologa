@@ -13,6 +13,7 @@
     "test": "node --test",
     "backup:platform": "node src/scripts/platform-backup.js",
     "migrate:platform": "node src/scripts/migrate-platform.js",
+    "migrate:workspace": "node src/scripts/migrate-workspace.js",
     "migrate:patient-care": "node src/scripts/migrate-patient-care.js",
     "migrate:clinical": "node src/scripts/migrate-clinical-documents.js"
   },

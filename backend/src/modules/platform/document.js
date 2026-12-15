@@ -96,6 +96,7 @@ function invalid(ok) {
 async function cleanNode(node, parent, context, depth = 0) {
   invalid(depth <= 9 && ++context.count <= 4000);
   const n = item.parse(node);
+  if (context.clinical) invalid(!["table", "image", "variable", "pageBreak"].includes(n.type));
   if (n.type === "listItem") invalid(n.content?.[0]?.type === "paragraph");
   invalid(parent ? allowed[parent]?.includes(n.type) : n.type === "doc");
   const type = n.type;
@@ -144,6 +145,10 @@ export const sample = {
   "documento.data_emissao": "14/12/2026",
   "documento.cidade": "São Paulo"
 };
+export async function cleanClinicalText(input) {
+  invalid(Buffer.byteLength(JSON.stringify(input ?? null)) <= 180000);
+  return cleanNode(input, null, { count: 0, clinical: true });
+}
 export async function cleanTemplate(input) {
   const body = z
     .object({

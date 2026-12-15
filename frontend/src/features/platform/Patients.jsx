@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { EmptyState } from "../../ui/DesignSystem";
 import { useRequest, api, Button, br, statuses, Consultations, download } from "./shared";
@@ -213,9 +213,10 @@ const localEventTime = new Intl.DateTimeFormat("pt-BR", {
 function Record({ id }) {
   const { features } = useAuth(),
     navigate = useNavigate();
+  const [params] = useSearchParams();
   const url = base + "/" + id;
   const { data, feedback, refresh, run, busy } = useRequest(url),
-    [tab, set] = useState("Visão geral"),
+    [tab, set] = useState(params.get("aba") === "Laudos" && features.clinical ? "Laudos" : "Visão geral"),
     [date, pick] = useState("");
   const models = useRequest(features.templates ? "/professional/templates" : null),
     slots = useRequest(date ? "/professional/slots?date=" + date : null),
@@ -459,7 +460,7 @@ function Record({ id }) {
                 )}
                 <label>
                   Consulta vinculada
-                  <select name="appointmentId">
+                  <select name="appointmentId" defaultValue={params.get("consulta") || ""}>
                     <option value="">Sem consulta</option>
                     {appointments.map((a) => (
                       <option key={a.id} value={a.id}>

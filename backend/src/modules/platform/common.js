@@ -83,6 +83,7 @@ export function age(birth, date = localDay()) {
 }
 export const features = () => ({
   platform: env.platform,
+  workspace: env.workspace,
   portal: env.platform && env.portal,
   templates: env.platform && env.templates,
   clinical: process.env.CLINICAL_DOCUMENTS_ENABLED === "true"
