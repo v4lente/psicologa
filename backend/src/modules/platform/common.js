@@ -38,16 +38,33 @@ export async function timeline(owner, patient, action, ref = null, conn = db, ac
   );
   await log(actor, action, ref || patient, conn);
 }
-export async function patientFor(owner, id, conn = db, write = false) {
+export async function patientFor(owner, id, conn = db, write = false, lock = write) {
+  // Lock the shared patient before the individual link to serialize archive and clinical writes.
   const row = await one(
-    "SELECT p.* FROM patients p JOIN patient_professionals pp ON pp.patient_id=p.id WHERE pp.owner_id=? AND p.id=?" +
-      (write ? " FOR UPDATE" : ""),
-    [owner, uuid.parse(id)],
+    `SELECT p.details,p.primary_owner_id,p.archived AS all_archived FROM patients p WHERE p.id=?
+     AND EXISTS (SELECT 1 FROM patient_professionals WHERE patient_id=p.id AND owner_id=?)` +
+      (lock ? " FOR UPDATE" : ""),
+    [uuid.parse(id), owner],
     conn
   );
   check(row);
-  check(!write || !row.archived, "Paciente arquivado.", 409);
-  return { ...reveal(row.details, "patient:" + id), id, archived: !!row.archived };
+  const link = await one(
+    "SELECT care,archived FROM patient_professionals WHERE patient_id=? AND owner_id=?" +
+      (lock ? " FOR UPDATE" : ""),
+    [id, owner],
+    conn
+  );
+  check(link);
+  check(!write || !link.archived, "Acompanhamento arquivado.", 409);
+  const primary = String(row.primary_owner_id) === String(owner);
+  return {
+    ...reveal(row.details, "patient:" + id),
+    ...reveal(link.care, "care:" + id + ":" + owner),
+    id,
+    archived: !!link.archived,
+    primary,
+    ...(primary ? { portalAvailable: !row.all_archived } : {})
+  };
 }
 export async function publicOwner() {
   if (!env.platform) return null;

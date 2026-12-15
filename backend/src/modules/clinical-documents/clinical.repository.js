@@ -1,3 +1,4 @@
+import { env } from "../../config/env.js";
 import { db } from "../../config/db.js";
 import { AppError } from "../../shared/errors/AppError.js";
 
@@ -17,7 +18,7 @@ export async function transaction(run) {
 }
 export async function activeCase(conn, owner, id, lock = false) {
   const [[row]] = await conn.execute(
-    `SELECT c.current_version AS version, v.revision, v.status, v.body, v.frozen_hash
+    `SELECT c.current_version AS version, v.revision, v.status, v.body, v.frozen_hash${env.platform ? ', c.patient_id' : ''}
      FROM clinical_cases c JOIN clinical_report_versions v ON v.case_id = c.id AND v.version = c.current_version
      WHERE c.owner_id = ? AND c.id = ?${lock ? " FOR UPDATE" : ""}`, [owner, id]
   );

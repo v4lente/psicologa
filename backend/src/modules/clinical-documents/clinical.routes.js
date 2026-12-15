@@ -29,6 +29,20 @@ const previewFile = fileURLToPath(new URL("./professional-preview.json", import.
 const whole = z.coerce.number().int().min(1).max(4294967295);
 const binaries = Object.freeze({ original: "frozen_pdf", assinado: "signed_pdf", recibo: "receipt_pdf" });
 
+async function editableCase(conn, owner, id) {
+  if (!env.platform) return activeCase(conn, owner, id, true);
+  const link = await one(
+    "SELECT patient_id FROM clinical_cases WHERE id=? AND owner_id=?",
+    [id, owner],
+    conn
+  );
+  check(link, "Caso não encontrado.");
+  if (link.patient_id) await patientFor(owner, link.patient_id, conn, true);
+  const row = await activeCase(conn, owner, id, true);
+  check(row.patient_id === link.patient_id, "O vínculo do caso mudou. Reabra antes de continuar.", 409);
+  return row;
+}
+
 export function createClinicalRoutes() {
   const endpoints = Router();
   const enabled = process.env.CLINICAL_DOCUMENTS_ENABLED === "true";
@@ -130,10 +144,9 @@ export function createClinicalRoutes() {
       let patient = null,
         model = null;
       if (env.platform) {
-        const link = await one("SELECT patient_id FROM clinical_cases WHERE id=?", [id], conn);
-        if (link.patient_id) {
-          const p = await patientFor(owner, link.patient_id, conn);
-          patient = { id: p.id, name: p.socialName || p.name, birth: p.birth };
+        if (row.patient_id) {
+          const p = await patientFor(owner, row.patient_id, conn);
+          patient = { id: p.id, name: p.socialName || p.name, birth: p.birth, archived: p.archived };
           const releases = await query(
             "SELECT version FROM clinical_report_releases WHERE case_id=? AND patient_id=? AND revoked_at IS NULL",
             [id, p.id],
@@ -172,7 +185,7 @@ export function createClinicalRoutes() {
       .parse(req.body);
     const { owner } = req.profile;
     await transaction(async (conn) => {
-      const row = await activeCase(conn, owner, id, true);
+      const row = await editableCase(conn, owner, id);
       if (row.version !== version) throw new AppError("Reabra a versão atual do caso.", 409);
       requireTransition(row, "edit", revision);
       if (env.platform) {
@@ -196,20 +209,25 @@ export function createClinicalRoutes() {
       const id = uuid.parse(req.params.id),
         owner = req.profile.owner;
       const row = await activeCase(db, owner, id);
+      check(row.status === "draft", "A prévia está disponível durante a edição do rascunho.", 409);
       const body = bodyFor(row, id);
-      check(body.snapshot);
-      if (row.status === "draft") {
+      const patient = row.patient_id ? await patientFor(owner, row.patient_id) : null;
+      if (!patient?.archived) {
         Object.assign(body, reportSchema.strip().parse(req.body));
-        body.values = await cleanValues(body.snapshot.template, req.body.values);
+        if (body.snapshot) body.values = await cleanValues(body.snapshot.template, req.body.values);
       }
       await audit(db, owner, id, row.version, "preview");
-      sendPdf(res, await templatePdf(body, row.version), "previa.pdf");
+      const pdf = body.snapshot
+        ? await templatePdf(body, row.version, "draft")
+        : await makeReportPdf(body, { ...req.profile, caseId: id, version: row.version, draft: true });
+      sendPdf(res, pdf, "previa-rascunho.pdf");
     });
   add("post", "/cases/:id/finalize", async (req, res) => {
     const id = uuid.parse(req.params.id);
     const { version, revision } = z.object({ version: whole, revision: whole }).strict().parse(req.body);
     const { owner, ...author } = req.profile;
     const saved = await activeCase(db, owner, id);
+    if (env.platform && saved.patient_id) await patientFor(owner, saved.patient_id, db, true, false);
     if (saved.version !== version) throw new AppError("Reabra a versão atual do caso.", 409);
     requireTransition(saved, "finalize", revision);
     const body = bodyFor(saved, id);
@@ -219,7 +237,7 @@ export function createClinicalRoutes() {
       ? await templatePdf(body, saved.version)
       : await makeReportPdf(body, { ...author, version: saved.version, caseId: id });
     await transaction(async (conn) => {
-      const row = await activeCase(conn, owner, id, true);
+      const row = await editableCase(conn, owner, id);
       if (row.version !== saved.version) throw new AppError("Reabra a versão atual do caso.", 409);
       requireTransition(row, "finalize", revision);
       await conn.execute(
@@ -243,7 +261,7 @@ export function createClinicalRoutes() {
     const { version, revision } = z.object({ version: whole, revision: whole }).strict().parse(req.body);
     const { owner } = req.profile;
     const nextVersion = await transaction(async (conn) => {
-      const row = await activeCase(conn, owner, id, true);
+      const row = await editableCase(conn, owner, id);
       if (row.status === "draft" || row.version !== version || row.revision !== revision)
         throw new AppError("Reabra a versão atual do caso.", 409);
       const newVersion = version + 1;
@@ -284,7 +302,7 @@ export function createClinicalRoutes() {
           : ["receipt_pdf", "receipt_hash", "delivered", "deliver"];
       const hash = sha256(req.body);
       await transaction(async (conn) => {
-        const row = await activeCase(conn, owner, id, true);
+        const row = await editableCase(conn, owner, id);
         if (version !== row.version)
           throw new AppError("Somente a versão atual pode receber novos anexos.", 409);
         requireTransition(row, action, revision);

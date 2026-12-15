@@ -22,6 +22,11 @@ async function bootstrapDependencies() {
       if (env.platform) {
         await db.query("SELECT owner_id,patient_id FROM appointments LIMIT 0");
         await db.query("SELECT template_id,template_version FROM clinical_report_versions LIMIT 0");
+        const [[pendingCare]] = await db.query(
+          `SELECT 1 FROM patients WHERE primary_owner_id IS NULL
+           UNION ALL SELECT 1 FROM patient_professionals WHERE care IS NULL OR archived IS NULL LIMIT 1`
+        );
+        if (pendingCare) throw Error("Conclua a migração de acompanhamentos antes de iniciar a V3.");
         const [[owner]] = await db.execute(
           "SELECT 1 FROM users u JOIN clinical_profiles c ON u.id=c.owner_id JOIN platform_accounts a ON a.user_id=u.id WHERE u.email=? AND a.active=1 AND u.role='admin'",
           [env.adminEmail]

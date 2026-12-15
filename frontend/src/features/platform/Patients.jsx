@@ -39,13 +39,17 @@ function PatientForm({ patient = {}, account, onSave, busy }) {
               required={["name", "birth"].includes(key)}
               name={key}
               minLength={key === "name" ? 3 : undefined}
-              readOnly={!!account && ["birth", "email"].includes(key)}
+              readOnly={
+                patient.archived ||
+                (patient.primary === false && !["start", "end"].includes(key)) ||
+                (!!account && ["birth", "email"].includes(key))
+              }
             />
           </label>
         ))}
         <label>
           Situação
-          <select name="status" defaultValue={patient.status}>
+          <select name="status" defaultValue={patient.status} disabled={patient.archived}>
             {["active", "paused", "closed"].map((k) => (
               <option value={k} key={k}>
                 {statuses[k]}
@@ -119,9 +123,11 @@ const eventNames = {
   invited: "Convite gerado",
   patient_created: "Cadastro criado",
   patient_updated: "Cadastro atualizado",
+  professional_linked: "Autorização registrada e profissional vinculado",
+  professional_link_received: "Vínculo profissional autorizado",
   activated: "Conta ativada",
-  archive: "Cadastro arquivado",
-  restore: "Cadastro restaurado",
+  archive: "Acompanhamento arquivado",
+  restore: "Acompanhamento restaurado",
   enable: "Acesso reativado",
   disable: "Acesso suspenso",
   case_linked: "Caso vinculado",
@@ -141,6 +147,69 @@ const eventNames = {
   preview: "Prévia gerada",
   ...statuses
 };
+function SharePatient({ url }) {
+  const [opened, setOpened] = useState(false);
+  const endpoint = url + "/professionals";
+  const { data, busy, feedback, refresh, run } = useRequest(opened ? endpoint : null);
+  return (
+    <details className="panel" onToggle={(event) => setOpened(event.currentTarget.open)}>
+      <summary>Vincular outro psicólogo</summary>
+      <p>O profissional terá acesso ao cadastro e poderá registrar seu próprio acompanhamento.</p>
+      {feedback}
+      {data &&
+        (data.length ? (
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const fields = new FormData(form);
+              run(async () => {
+                await api(endpoint, {
+                  professionalId: Number(fields.get("professionalId")),
+                  confirmed: fields.has("confirmed")
+                });
+                form.reset();
+                await refresh();
+              }, "Psicólogo vinculado.");
+            }}
+          >
+            <label>
+              Profissional
+              <select name="professionalId" defaultValue="" required>
+                <option value="" disabled>
+                  Selecione um profissional
+                </option>
+                {data.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · CRP {p.crp}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="checkbox-row">
+              <input name="confirmed" type="checkbox" required />
+              Confirmei que o paciente autorizou este vínculo.
+            </label>
+            <div>
+              <Button primary type="submit" disabled={busy}>
+                Vincular psicólogo
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p>Nenhum profissional disponível para vínculo.</p>
+        ))}
+    </details>
+  );
+}
+
+const localEventTime = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  dateStyle: "short",
+  timeStyle: "short"
+});
+
 function Record({ id }) {
   const { features } = useAuth(),
     navigate = useNavigate();
@@ -164,7 +233,10 @@ function Record({ id }) {
             name +
             " (" +
             (p.email || br(p.birth)) +
-            ")? Confirme a identidade e os dados de contato."
+            ")?" +
+            (action === "archive"
+              ? " Se for o último acompanhamento ativo, o acesso ao portal será suspenso."
+              : " Confirme a identidade e os dados de contato.")
         ) &&
         run(
           async () => {
@@ -233,18 +305,19 @@ function Record({ id }) {
               {cases.filter((c, i) => cases.findIndex((v) => v.id === c.id) === i).length} laudos
             </p>
             <div className="actions">
-              {!p.archived &&
+              {p.primary &&
                 features.portal &&
+                p.portalAvailable &&
                 (account === "active"
                   ? access("disable", "Suspender acesso")
                   : account
                     ? access("enable", "Reativar acesso")
                     : access("invite", "Conferir e enviar convite"))}
               {p.archived
-                ? access("restore", "Restaurar cadastro")
-                : access("archive", "Arquivar e suspender acesso")}
+                ? access("restore", "Restaurar acompanhamento")
+                : access("archive", "Arquivar acompanhamento")}
             </div>
-            {features.portal && !account && (
+            {p.primary && features.portal && !account && p.portalAvailable && (
               <p>
                 O portal exige e-mail individual e idade mínima de 18 anos. Um novo convite invalida o
                 anterior.
@@ -262,6 +335,7 @@ function Record({ id }) {
               }, "Cadastro atualizado.")
             }
           />
+          {p.primary && !p.archived && <SharePatient url={url} />}
           {!p.archived && (
             <details className="panel">
               <summary>Vincular consultas e casos sem paciente</summary>
@@ -454,15 +528,27 @@ function Record({ id }) {
       {tab === "Histórico" && (
         <section className="panel stack">
           <h2>Histórico do paciente</h2>
-          {events.map((e, i) => (
-            <div key={i} className="clinic-row">
-              <div>
-                <strong>{eventNames[e.action] || e.action}</strong>
-                <p>{e.ref}</p>
+          {events.map((e, i) =>
+            e.action === "appointment" ? (
+              <div key={"appointment-" + e.ref} className="clinic-row">
+                <div>
+                  <strong>Consulta · {statuses[e.status]}</strong>
+                  {e.linkedAt && <p>Vinculada em {localEventTime.format(new Date(e.linkedAt))}</p>}
+                </div>
+                <time dateTime={e.date + "T" + e.startTime}>
+                  {br(e.date)} · {e.startTime}
+                </time>
               </div>
-              <time>{new Date(e.at).toLocaleString("pt-BR")}</time>
-            </div>
-          ))}
+            ) : (
+              <div key={i} className="clinic-row">
+                <div>
+                  <strong>{eventNames[e.action] || e.action}</strong>
+                  {e.action !== "professional_linked" && e.ref && <p>{e.ref}</p>}
+                </div>
+                <time dateTime={e.at}>{localEventTime.format(new Date(e.at))}</time>
+              </div>
+            )
+          )}
         </section>
       )}
     </>

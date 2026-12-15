@@ -1,7 +1,13 @@
 import PDFDocument from "pdfkit";
 import { fields } from "./clinical.domain.js";
 
-export function makeReportPdf(body, { author, crp, version, caseId, date = new Date() }) {
+export function markPreviewPage(doc, text) {
+  doc.font("Helvetica-Bold").fontSize(9).fillColor("#982e40");
+  const x = (doc.page.width - doc.widthOfString(text)) / 2;
+  doc.text(text, x, 10, { lineBreak: false });
+}
+
+export function makeReportPdf(body, { author, crp, version, caseId, date = new Date(), draft = false }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: 54, bufferPages: true, info: { Title: "Laudo Psicológico" } });
     const chunks = [];
@@ -25,6 +31,7 @@ export function makeReportPdf(body, { author, crp, version, caseId, date = new D
       const bottom = doc.page.margins.bottom;
       doc.page.margins.bottom = 0;
       doc.fontSize(9).fillColor("#4B4151").text(`Documento sigiloso · ${i + 1}/${count}`, 54, doc.page.height - 35, { lineBreak: false });
+      if (draft) markPreviewPage(doc, "RASCUNHO — SEM ASSINATURA");
       doc.page.margins.bottom = bottom;
     }
     doc.end();

@@ -277,8 +277,11 @@ export function ClinicalCasesPage() {
                 {selected.patient.name} · {br(selected.patient.birth)} → Ficha do paciente
               </Link>
             )}
+            {selected.patient?.archived && (
+              <p className="muted">Acompanhamento arquivado. Laudo disponível para consulta.</p>
+            )}
             <div className="pro-editor">
-              {selected.status === "draft" ? (
+              {selected.status === "draft" && !selected.patient?.archived ? (
                 <form
                   className="panel stack"
                   onSubmit={(event) => {
@@ -349,7 +352,7 @@ export function ClinicalCasesPage() {
                   </div>
                   {dirty && <p>Salve o rascunho antes de finalizar o PDF.</p>}
                 </form>
-              ) : (
+              ) : selected.status !== "draft" ? (
                 <div className="panel stack">
                   <h2>Versão fechada</h2>
                   <p>
@@ -368,7 +371,7 @@ export function ClinicalCasesPage() {
                     <button
                       className="btn btn-ghost"
                       type="button"
-                      disabled={busy}
+                      disabled={busy || selected.patient?.archived}
                       onClick={() =>
                         run(async () => {
                           await api.revise(selected.id, {
@@ -384,7 +387,7 @@ export function ClinicalCasesPage() {
                     </button>
                   </div>
                 </div>
-              )}
+              ) : null}
               <article className="panel pro-paper" aria-label="Prévia do laudo">
                 <p className="overline">
                   {selected.status === "draft" ? "Prévia · não assinada" : "Conteúdo da versão fechada"}
@@ -393,20 +396,20 @@ export function ClinicalCasesPage() {
                 <p>
                   {selected.author.author} · CRP {selected.author.crp}
                 </p>
-                {selected.model ? (
+                {features.platform && selected.status === "draft" && (
                   <ReportPreview id={selected.id} run={run} busy={busy} form={form} />
-                ) : (
+                )}
+                {!selected.model &&
                   fields.map(([id, text]) => (
                     <section key={id}>
                       <h3>{text}</h3>
                       <p>{form[id] || "A preencher"}</p>
                     </section>
-                  ))
-                )}
+                  ))}
                 {form.city && <p>{form.city}</p>}
               </article>
             </div>
-            {["ready", "signed"].includes(selected.status) && (
+            {!selected.patient?.archived && ["ready", "signed"].includes(selected.status) && (
               <AttachmentForm
                 key={`${selected.id}-${selected.version}-${selected.status}`}
                 kind={selected.status === "ready" ? "assinado" : "recibo"}
@@ -449,7 +452,7 @@ export function ClinicalCasesPage() {
                       <button
                         className="btn btn-ghost"
                         type="button"
-                        disabled={busy || dirty}
+                        disabled={busy || dirty || (selected.patient.archived && !released)}
                         onClick={() => {
                           const action = released ? "Revogar acesso" : "Liberar PDF assinado";
                           if (

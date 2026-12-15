@@ -82,7 +82,7 @@ export function ReportPreview({ id, form, run, busy }) {
       </Button>
       {url && (
         <>
-          <a href={url} download="previa.pdf">
+          <a href={url} download="previa-rascunho.pdf">
             Baixar prévia
           </a>
           <iframe className="clinic-preview" title="Prévia em A4" src={url} />

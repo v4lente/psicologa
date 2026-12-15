@@ -3,7 +3,7 @@ import { runAutoMigrations } from "../src/bootstrap/autoMigrate.js";
 import { ensureAdminUser } from "../src/modules/auth/auth.service.js";
 import { migratePlatform } from "../src/scripts/migrate-platform.js";
 import { rows, one, env, secret, digest } from "../src/modules/platform/common.js";
-export async function fixture() {
+export async function fixture(options) {
   if (
     !/^v3_test_\w+$/.test(env.dbName) ||
     env.dbHost !== "127.0.0.1" ||
@@ -25,7 +25,7 @@ export async function fixture() {
     await rows(q);
   const { id } = await one("SELECT id FROM users WHERE email=?", [env.adminEmail]);
   await rows("INSERT IGNORE INTO clinical_profiles VALUES(?,'07/00000')", [id]);
-  await migratePlatform();
+  await migratePlatform(options);
   return id;
 }
 export async function cookie(id) {

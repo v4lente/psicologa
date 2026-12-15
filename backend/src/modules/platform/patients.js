@@ -26,22 +26,24 @@ import { createAppointmentSchema } from "../appointments/appointments.schema.js"
 import { getSlotsByDate } from "../availability/availability.service.js";
 
 const optional = z.string().trim().max(150).default("");
-const details = z
+const identityFields = z.object({
+  name: z.string().trim().min(3).max(120),
+  socialName: optional,
+  birth: z
+    .string()
+    .date()
+    .refine((v) => v <= localDay() && age(v) <= 130),
+  cpf: z
+    .string()
+    .regex(/^(?:\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})?$/)
+    .default(""),
+  education: optional,
+  phone: z.string().trim().max(30).default(""),
+  email: z.union([z.string().trim().email().max(150).toLowerCase(), z.literal("")]).default(""),
+  address: z.string().trim().max(500).default("")
+});
+const careFields = z
   .object({
-    name: z.string().trim().min(3).max(120),
-    socialName: optional,
-    birth: z
-      .string()
-      .date()
-      .refine((v) => v <= localDay() && age(v) <= 130),
-    cpf: z
-      .string()
-      .regex(/^(?:\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})?$/)
-      .default(""),
-    education: optional,
-    phone: z.string().trim().max(30).default(""),
-    email: z.union([z.string().trim().email().max(150).toLowerCase(), z.literal("")]).default(""),
-    address: z.string().trim().max(500).default(""),
     start: z.string().date().or(z.literal("")).default(""),
     end: z.string().date().or(z.literal("")).default(""),
     status: z.enum(["active", "paused", "closed"]).default("active")
@@ -61,6 +63,58 @@ const appointmentsFor = (patient, owner) =>
       " ORDER BY a.date DESC,a.start_time DESC",
     owner ? [patient, owner] : [patient]
   );
+const historyTime = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo",
+  dateStyle: "short",
+  timeStyle: "medium"
+});
+
+async function historyFor(patientId, owner, appointments) {
+  const events = await rows(
+    `SELECT action,reference_id AS ref,UNIX_TIMESTAMP(occurred_at) AS occurred FROM patient_timeline_events WHERE patient_id=? AND owner_id=?
+     UNION ALL SELECT e.action,CONCAT(e.case_id,' v',e.version),UNIX_TIMESTAMP(e.occurred_at) FROM clinical_audit_events e
+     JOIN clinical_cases c ON c.id=e.case_id WHERE c.patient_id=? AND c.owner_id=? AND e.action NOT IN ('read','list_read')
+     ORDER BY occurred DESC`,
+    [patientId, owner, patientId, owner]
+  );
+  const linkedAt = new Map();
+  const appointmentIds = new Set(appointments.map((a) => String(a.id)));
+  const agendaActions = new Set(["scheduled", "confirmed", "completed", "cancelled", "appointment_linked"]);
+  const otherEvents = events
+    .map(({ occurred, ...event }) => ({ ...event, at: new Date(Number(occurred) * 1000) }))
+    .filter((event) => {
+      const id = String(event.ref);
+      if (!agendaActions.has(event.action) || !appointmentIds.has(id)) return true;
+      if (event.action === "appointment_linked" && !linkedAt.has(id)) linkedAt.set(id, event.at);
+      return false;
+    });
+  const chronology = otherEvents.map((event) => ({ sort: historyTime.format(event.at), event }));
+  for (const { id, date, startTime, status } of appointments) {
+    chronology.push({
+      sort: date + " " + startTime + ":00",
+      event: {
+        action: "appointment",
+        ref: id,
+        date,
+        startTime,
+        status,
+        linkedAt: linkedAt.get(String(id)) ?? null
+      }
+    });
+  }
+  return chronology.sort((a, b) => b.sort.localeCompare(a.sort)).map(({ event }) => event);
+}
+
+async function setPortalAccess(conn, id, enable) {
+  await rows("DELETE FROM patient_invitations WHERE patient_id=?", [id], conn);
+  const account = await one("SELECT user_id FROM patient_portal_accounts WHERE patient_id=?", [id], conn);
+  if (account) {
+    await rows("UPDATE platform_accounts SET active=? WHERE user_id=?", [enable, account.user_id], conn);
+    await rows("DELETE FROM platform_sessions WHERE user_id=?", [account.user_id], conn);
+    await rows("DELETE FROM patient_invitations WHERE user_id=?", [account.user_id], conn);
+  }
+}
+
 export const patients = Router(),
   portal = Router();
 patients.get(
@@ -68,13 +122,14 @@ patients.get(
   wrap(async (req, res) => {
     const owner = req.user.sub;
     const list = await rows(
-      "SELECT p.* FROM patients p JOIN patient_professionals pp ON pp.patient_id=p.id WHERE pp.owner_id=? ORDER BY p.updated_at DESC",
+      "SELECT p.id,p.details,pp.care,pp.archived FROM patients p JOIN patient_professionals pp ON pp.patient_id=p.id WHERE pp.owner_id=? ORDER BY p.updated_at DESC",
       [owner]
     );
     await log(owner, "patient_list");
     res.json(
       list.map((row) => {
-        const { name, socialName, status, birth } = reveal(row.details, "patient:" + row.id);
+        const { name, socialName, birth } = reveal(row.details, "patient:" + row.id);
+        const { status } = reveal(row.care, "care:" + row.id + ":" + owner);
         return { id: row.id, name, socialName, birth, status, archived: !!row.archived };
       })
     );
@@ -85,10 +140,19 @@ patients.post(
   wrap(async (req, res) => {
     const owner = req.user.sub,
       id = randomUUID(),
-      p = details.parse(req.body);
+      identity = identityFields.parse(req.body),
+      care = careFields.parse(req.body);
     await transaction(async (conn) => {
-      await rows("INSERT INTO patients(id,details) VALUES(?,?)", [id, seal(p, "patient:" + id)], conn);
-      await rows("INSERT INTO patient_professionals VALUES(?,?)", [id, owner], conn);
+      await rows(
+        "INSERT INTO patients(id,details,primary_owner_id) VALUES(?,?,?)",
+        [id, seal(identity, "patient:" + id), owner],
+        conn
+      );
+      await rows(
+        "INSERT INTO patient_professionals(patient_id,owner_id,care) VALUES(?,?,?)",
+        [id, owner, seal(care, "care:" + id + ":" + owner)],
+        conn
+      );
       await timeline(owner, id, "patient_created", null, conn);
     });
     res.status(201).json({ id });
@@ -106,20 +170,19 @@ patients.get(
           [id, owner]
         )
       : [];
-    const events = await rows(
-      `SELECT action,reference_id AS ref,occurred_at AS at FROM patient_timeline_events WHERE patient_id=? AND owner_id=?
- UNION ALL SELECT e.action,CONCAT(e.case_id,' v',e.version),e.occurred_at FROM clinical_audit_events e JOIN clinical_cases c ON c.id=e.case_id WHERE c.patient_id=? AND c.owner_id=? AND e.action NOT IN ('read','list_read') ORDER BY at DESC`,
-      [id, owner, id, owner]
-    );
-    const account = await one(
-      "SELECT active,user_id FROM patient_portal_accounts JOIN platform_accounts USING(user_id) WHERE patient_id=?",
-      [id]
-    );
+    const appointments = await appointmentsFor(id, owner);
+    const events = await historyFor(id, owner, appointments);
+    const account =
+      p.primary &&
+      (await one(
+        "SELECT active,user_id FROM patient_portal_accounts JOIN platform_accounts USING(user_id) WHERE patient_id=?",
+        [id]
+      ));
     await log(owner, "patient_read", id);
     res.json({
       patient: p,
       account: account ? (account.active ? "active" : "disabled") : null,
-      appointments: await appointmentsFor(id, owner),
+      appointments,
       cases: cases.map((row) => {
         const { body, ...rest } = row;
         return { ...rest, label: readBody(row).label };
@@ -133,21 +196,80 @@ patients.put(
   wrap(async (req, res) => {
     const owner = req.user.sub,
       id = uuid.parse(req.params.id),
-      p = details.parse(req.body);
+      care = careFields.parse(req.body);
     await transaction(async (conn) => {
       const old = await patientFor(owner, id, conn, true);
-      if (p.email !== old.email || old.birth !== p.birth) {
-        check(
-          !(await one("SELECT 1 FROM patient_portal_accounts WHERE patient_id=?", [id], conn)),
-          "E-mail e nascimento vinculados à conta. Confira a identidade antes de alterar o cadastro.",
-          409
-        );
-        await rows("DELETE FROM patient_invitations WHERE patient_id=?", [id], conn);
+      if (old.primary) {
+        const identity = identityFields.parse(req.body);
+        if (identity.email !== old.email || identity.birth !== old.birth) {
+          check(
+            !(await one("SELECT 1 FROM patient_portal_accounts WHERE patient_id=?", [id], conn)),
+            "E-mail e nascimento vinculados à conta. Confira a identidade antes de alterar o cadastro.",
+            409
+          );
+          await rows("DELETE FROM patient_invitations WHERE patient_id=?", [id], conn);
+        }
+        await rows("UPDATE patients SET details=? WHERE id=?", [seal(identity, "patient:" + id), id], conn);
       }
-      await rows("UPDATE patients SET details=? WHERE id=?", [seal(p, "patient:" + id), id], conn);
+      await rows(
+        "UPDATE patient_professionals SET care=? WHERE patient_id=? AND owner_id=?",
+        [seal(care, "care:" + id + ":" + owner), id, owner],
+        conn
+      );
       await timeline(owner, id, "patient_updated", null, conn);
     });
     res.sendStatus(204);
+  })
+);
+patients.get(
+  "/patients/:id/professionals",
+  wrap(async (req, res) => {
+    const p = await patientFor(req.user.sub, req.params.id);
+    check(p.primary && !p.archived, "Acesso restrito ao responsável ativo.", 403);
+    res.json(
+      await rows(
+        `SELECT u.id,u.name,cp.crp FROM clinical_profiles cp JOIN users u ON u.id=cp.owner_id
+       JOIN platform_accounts a ON a.user_id=u.id AND a.active=1
+       JOIN user_roles r ON r.user_id=u.id AND r.role='professional'
+       WHERE NOT EXISTS (SELECT 1 FROM patient_professionals WHERE patient_id=? AND owner_id=u.id)
+       ORDER BY u.name,u.id`,
+        [p.id]
+      )
+    );
+  })
+);
+patients.post(
+  "/patients/:id/professionals",
+  wrap(async (req, res) => {
+    const owner = req.user.sub;
+    const { professionalId } = verified.extend({ professionalId: int }).parse(req.body);
+    await transaction(async (conn) => {
+      const p = await patientFor(owner, req.params.id, conn, true);
+      check(p.primary, "Acesso restrito ao responsável.", 403);
+      const linked = await one(
+        "SELECT 1 FROM patient_professionals WHERE patient_id=? AND owner_id=?",
+        [p.id, professionalId],
+        conn
+      );
+      check(!linked, "Profissional já vinculado.", 409);
+      const target = await one(
+        `SELECT cp.owner_id FROM clinical_profiles cp
+         JOIN platform_accounts a ON a.user_id=cp.owner_id AND a.active=1
+         JOIN user_roles r ON r.user_id=cp.owner_id AND r.role='professional'
+         WHERE cp.owner_id=? FOR UPDATE`,
+        [professionalId],
+        conn
+      );
+      check(target, "Profissional indisponível.");
+      await rows(
+        "INSERT INTO patient_professionals(patient_id,owner_id,care) VALUES(?,?,?)",
+        [p.id, professionalId, seal(careFields.parse({}), "care:" + p.id + ":" + professionalId)],
+        conn
+      );
+      await timeline(owner, p.id, "professional_linked", professionalId, conn);
+      await timeline(professionalId, p.id, "professional_link_received", null, conn, owner);
+    });
+    res.status(201).end();
   })
 );
 patients.post(
@@ -159,9 +281,10 @@ patients.post(
       .extend({ action: z.enum(["archive", "restore", "invite", "disable", "enable"]) })
       .parse(req.body);
     if (action === "invite") {
-      const p = await patientFor(owner, id, undefined, true);
+      const p = await patientFor(owner, id);
+      check(p.primary, "Acesso restrito ao responsável.", 403);
       check(
-        env.portal && age(p.birth) >= 18 && p.email,
+        env.portal && p.portalAvailable && age(p.birth) >= 18 && p.email,
         "Confirme o e-mail e a maioridade do paciente.",
         422
       );
@@ -173,28 +296,32 @@ patients.post(
       await invite(owner, "patient", { email: p.email, owner }, { patient: id });
     } else
       await transaction(async (conn) => {
-        await patientFor(owner, id, conn);
-        const patient = await one("SELECT archived FROM patients WHERE id=? FOR UPDATE", [id], conn);
-        if (action === "restore" || action === "archive")
-          await rows("UPDATE patients SET archived=? WHERE id=?", [action === "archive", id], conn);
-        const account = await one(
-          "SELECT user_id FROM patient_portal_accounts WHERE patient_id=?",
-          [id],
-          conn
-        );
-        if (action === "enable")
-          check(account && !patient.archived && env.portal, "Conta indisponível.", 409);
-        if (action !== "restore") {
-          await rows("DELETE FROM patient_invitations WHERE patient_id=?", [id], conn);
-          if (account) {
-            await rows(
-              "UPDATE platform_accounts SET active=? WHERE user_id=?",
-              [action === "enable", account.user_id],
+        const patient = await patientFor(owner, id, conn, false, true);
+        if (action === "restore" || action === "archive") {
+          await rows(
+            "UPDATE patient_professionals SET archived=? WHERE patient_id=? AND owner_id=?",
+            [action === "archive", id, owner],
+            conn
+          );
+          const active = await one(
+            "SELECT 1 FROM patient_professionals WHERE patient_id=? AND archived=0 LIMIT 1",
+            [id],
+            conn
+          );
+          await rows("UPDATE patients SET archived=? WHERE id=?", [!active, id], conn);
+          if (!active) await setPortalAccess(conn, id, false);
+        } else {
+          check(patient.primary, "Acesso restrito ao responsável.", 403);
+          if (action === "enable") {
+            const account = await one("SELECT 1 FROM patient_portal_accounts WHERE patient_id=?", [id], conn);
+            const active = await one(
+              "SELECT 1 FROM patient_professionals WHERE patient_id=? AND archived=0 LIMIT 1",
+              [id],
               conn
             );
-            await rows("DELETE FROM platform_sessions WHERE user_id=?", [account.user_id], conn);
-            await rows("DELETE FROM patient_invitations WHERE user_id=?", [account.user_id], conn);
+            check(account && active && env.portal, "Conta indisponível.", 409);
           }
+          await setPortalAccess(conn, id, action === "enable");
         }
         await timeline(owner, id, action, null, conn);
       });
@@ -277,7 +404,7 @@ patients.post(
       version = int.parse(req.params.version);
     const { release, patientId } = verified.extend({ release: z.boolean(), patientId: uuid }).parse(req.body);
     await transaction(async (conn) => {
-      const p = await patientFor(owner, patientId, conn, release);
+      const p = await patientFor(owner, patientId, conn, release, true);
       const row = await one(
         "SELECT v.status FROM clinical_cases c JOIN clinical_report_versions v ON c.id=v.case_id WHERE c.owner_id=? AND c.patient_id=? AND c.id=? AND v.version=? AND v.signed_pdf IS NOT NULL FOR UPDATE",
         [owner, p.id, id, version],
@@ -344,6 +471,15 @@ portal.get(
     const id = uuid.parse(req.params.id),
       version = int.parse(req.params.version);
     const pdf = await transaction(async (conn) => {
+      const active = await one(
+        `SELECT p.id FROM patients p WHERE p.id=? AND p.archived=0 AND EXISTS (
+          SELECT 1 FROM patient_portal_accounts pa JOIN platform_accounts a ON a.user_id=pa.user_id
+          WHERE pa.patient_id=p.id AND pa.user_id=? AND a.active=1
+        ) FOR UPDATE`,
+        [req.patient.id, req.user.sub],
+        conn
+      );
+      check(active);
       const row = await one(
         "SELECT v.signed_pdf,c.owner_id" + releasedSql + " AND r.case_id=? AND r.version=? FOR UPDATE",
         [req.patient.id, id, version],

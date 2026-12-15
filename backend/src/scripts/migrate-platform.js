@@ -2,8 +2,9 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { db } from "../config/db.js";
 import { env } from "../config/env.js";
+import { migratePatientCare } from "./migrate-patient-care.js";
 
-export async function migratePlatform() {
+export async function migratePlatform({ includePatientCare = true } = {}) {
   const [[owner]] = await db.query(
     "SELECT u.id FROM users u JOIN clinical_profiles p ON p.owner_id=u.id WHERE u.email=? AND u.role='admin'",
     [env.adminEmail]
@@ -72,6 +73,7 @@ export async function migratePlatform() {
         "ADD UNIQUE KEY uk_appointments_slot(owner_id,date,reserved_start)"
     );
   }
+  if (includePatientCare) await migratePatientCare();
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {

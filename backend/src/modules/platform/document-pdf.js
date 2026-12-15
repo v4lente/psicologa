@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { markPreviewPage } from "../clinical-documents/clinical.pdf.js";
 import { fields } from "../clinical-documents/clinical.domain.js";
 import { check } from "./common.js";
 import { resolveDocument, sample } from "./document.js";
@@ -21,7 +22,8 @@ function style(marks = [], base = {}) {
     underline: has("underline")
   };
 }
-export function templatePdf(body, version = 1, preview = false) {
+export function templatePdf(body, version = 1, mode = "final") {
+  const preview = mode === "sample";
   const { template } = body.snapshot;
   const vars = preview
     ? { ...sample, ...Object.fromEntries(template.fields.map((f) => [f.key, "[" + f.label + "]"])) }
@@ -229,6 +231,8 @@ export function templatePdf(body, version = 1, preview = false) {
         .fontSize(9)
         .fillColor("#5c5160")
         .text("Documento sigiloso · " + (i + 1) + "/" + count, left, 814, { lineBreak: false });
+      if (mode === "draft") markPreviewPage(d, "RASCUNHO — SEM ASSINATURA");
+      if (preview) markPreviewPage(d, "PRÉVIA FICTÍCIA");
     }
     d.end();
   });

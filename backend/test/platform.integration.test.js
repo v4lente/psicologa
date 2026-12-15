@@ -3,19 +3,87 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { TOTP } from "otpauth";
 import { once } from "node:events";
+import { inflateSync } from "node:zlib";
+
+function assertPdfPageLabel(pdf, label, present) {
+  const source = pdf.toString("latin1");
+  const pageCount = [...source.matchAll(/\/Type \/Page\b/g)].length;
+  assert.ok(pageCount > 1, "A amostra deve ter múltiplas páginas");
+  let count = 0;
+  for (const [, compressed] of source.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    const content = inflateSync(Buffer.from(compressed, "latin1")).toString();
+    if (
+      [...content.matchAll(/\[([^\]]+)\] TJ/g)].some(([, operation]) => {
+        const bytes = [...operation.matchAll(/<([a-f\d]+)>/gi)].map((match) => match[1]).join("");
+        return Buffer.from(bytes, "hex").toString("latin1") === label;
+      })
+    )
+      count++;
+  }
+  assert.equal(count, present ? pageCount : 0);
+}
 
 test(
   "V3 — modelos, isolamento, agenda, convite e liberação de laudos",
   { skip: process.env.RUN_PLATFORM_INTEGRATION !== "1" },
   async (t) => {
     const { fixture, cookie } = await import("../test-support/platform-fixture.js");
-    const { rows, one, db, env } = await import("../src/modules/platform/common.js");
+    const { rows, one, db, env, seal, reveal } = await import("../src/modules/platform/common.js");
     const { invite } = await import("../src/modules/platform/accounts.js");
     const { sections } = await import("../src/modules/platform/document.js");
     const { app } = await import("../src/app.js");
     t.after(() => db.end());
-    const adminId = await fixture(),
-      admin = await cookie(adminId);
+    const { migratePatientCare } = await import("../src/scripts/migrate-patient-care.js");
+    const adminId = await fixture({ includePatientCare: false });
+    const legacyId = randomUUID();
+    const legacy = {
+      name: "Paciente legado",
+      birth: "1975-01-01",
+      start: "2022-01-01",
+      end: "2023-01-01",
+      status: "closed"
+    };
+    await rows("INSERT INTO patients(id,details,archived) VALUES(?,?,1)", [
+      legacyId,
+      seal(legacy, "patient:" + legacyId)
+    ]);
+    await rows("INSERT INTO patient_professionals(patient_id,owner_id) VALUES(?,?)", [legacyId, adminId]);
+    const extra = await rows(
+      "INSERT INTO users(name,email,password_hash,role) VALUES('Legado',?,'invalid','professional')",
+      [randomUUID() + "@example.test"]
+    );
+    await rows("INSERT INTO clinical_profiles VALUES(?,'00/12345')", [extra.insertId]);
+    await rows("INSERT INTO patient_professionals(patient_id,owner_id) VALUES(?,?)", [
+      legacyId,
+      extra.insertId
+    ]);
+    await assert.rejects(migratePatientCare(), /Confira os vínculos/);
+    assert.equal(
+      (await one("SELECT primary_owner_id FROM patients WHERE id=?", [legacyId])).primary_owner_id,
+      null
+    );
+    await rows("DELETE FROM patient_professionals WHERE patient_id=? AND owner_id=?", [
+      legacyId,
+      extra.insertId
+    ]);
+    await migratePatientCare();
+    await migratePatientCare();
+    const migrated = await one(
+      "SELECT p.details,p.primary_owner_id,pp.care,pp.archived FROM patients p JOIN patient_professionals pp ON pp.patient_id=p.id WHERE p.id=?",
+      [legacyId]
+    );
+    assert.equal(migrated.primary_owner_id, adminId);
+    assert.equal(migrated.archived, 1);
+    assert.deepEqual(reveal(migrated.details, "patient:" + legacyId), {
+      name: legacy.name,
+      birth: legacy.birth
+    });
+    assert.deepEqual(reveal(migrated.care, "care:" + legacyId + ":" + adminId), {
+      start: legacy.start,
+      end: legacy.end,
+      status: legacy.status
+    });
+    const admin = await cookie(adminId);
     assert.ok(env.templates && env.portal && !env.googleClientId && !env.whatsappEnabled);
     const srv = app.listen(0, "127.0.0.1");
     await once(srv, "listening");
@@ -51,7 +119,7 @@ test(
       return { id, session: await cookie(id) };
     }
     const { id, session: pro } = await actor("professional"),
-      other = (await actor("professional")).session;
+      { id: otherId, session: other } = await actor("professional");
     const patientUrl = "/professional/patients",
       models = "/admin/templates",
       library = "/professional/templates";
@@ -144,10 +212,20 @@ test(
       200,
       "PUT"
     );
+    const preview = await request(pro, path + "/preview", {
+      ...report,
+      values: { "campo.motivo": "Exemplo" }
+    });
+    const draftMark = "RASCUNHO \x97 SEM ASSINATURA";
+    assertPdfPageLabel(preview, draftMark, true);
+    const sample = await request(admin, models + "/preview", template);
+    assertPdfPageLabel(sample, "PRÉVIA FICTÍCIA", true);
+    assertPdfPageLabel(sample, draftMark, false);
     await request(pro, path + "/finalize", { version: 1, revision: 2 }, 204);
     const release = { release: true, patientId, confirmed: true };
     await request(pro, path + "/1/release", release, 404);
     const pdf = await request(pro, path + "/1/pdf/original");
+    assertPdfPageLabel(pdf, draftMark, false);
     const signed = Buffer.concat([pdf, Buffer.from("\n% assinatura ficticia\n%%EOF\n")]);
     await request(pro, path + "/1/attach/assinado", signed, 204, "POST", {
       "X-Report-Revision": "3",
@@ -206,8 +284,114 @@ test(
       "PATCH"
     );
     assert.ok((await request(pro, url)).events.some((e) => e.action === "portal_download"));
+    const legacyAppointment = await rows(
+      "INSERT INTO appointments(patient_name,email,phone,date,start_time,end_time,status,owner_id) VALUES (?,?,?,'2022-04-03','10:00:00','11:00:00','completed',?)",
+      [patient.name, email, patient.phone, id]
+    );
+    await request(
+      pro,
+      url + "/link",
+      { kind: "appointment", ref: legacyAppointment.insertId, confirmed: true },
+      204
+    );
+    const history = (await request(pro, url)).events;
+    const linkedEvents = history.filter((event) => String(event.ref) === String(legacyAppointment.insertId));
+    assert.equal(linkedEvents.length, 1);
+    assert.equal(linkedEvents[0].date, "2022-04-03");
+    assert.equal(linkedEvents[0].startTime, "10:00");
+    assert.equal(linkedEvents[0].status, "completed");
+    assert.ok(linkedEvents[0].linkedAt);
+    assert.equal(history.at(-1).ref, legacyAppointment.insertId);
+
+    const professionals = url + "/professionals";
+    await request(other, professionals, null, 404);
+    const options = await request(pro, professionals);
+    assert.deepEqual(
+      options.find((p) => p.id === otherId),
+      { id: otherId, name: "Fictício", crp: "00/12345" }
+    );
+    await request(pro, professionals, { professionalId: otherId }, 422);
+    await request(pro, professionals, { professionalId: otherId, confirmed: true }, 201);
+    await request(pro, professionals, { professionalId: otherId, confirmed: true }, 409);
+    await request(other, professionals, null, 403);
+    const secondary = await request(other, url);
+    assert.equal(secondary.patient.name, patient.name);
+    assert.equal(secondary.patient.primary, false);
+    assert.equal(secondary.account, null);
+    assert.deepEqual(secondary.appointments, []);
+    assert.deepEqual(secondary.cases, []);
+    assert.ok(secondary.events.every((event) => event.action === "professional_link_received"));
+    await request(other, path, null, 404);
+    await request(other, path + "/1/pdf/assinado", null, 404);
+    await request(other, url + "/access", { confirmed: true, action: "disable" }, 403);
+    await request(
+      other,
+      url,
+      { status: "paused", start: "2024-01-01", name: "Alteração indevida" },
+      204,
+      "PUT"
+    );
+    assert.equal((await request(pro, url)).patient.status, "active");
+    await migratePatientCare();
+    assert.equal((await request(other, url)).patient.status, "paused");
+    assert.equal((await request(other, url)).patient.name, patient.name);
+    await request(other, "/admin/availabilities", rule, 201);
+    await request(other, url + "/appointments", { date, startTime: "09:00" }, 201);
+    assert.equal((await request(session, "/patient")).appointments.length, 4);
+
+    const plain = { ...report, ...Object.fromEntries(sections.slice(1, -1).map((k) => [k, "Exemplo"])) };
+    const { id: pendingId } = await request(pro, "/professional/cases", { ...plain, patientId }, 201);
+    const pending = "/professional/cases/" + pendingId;
+    const longPreview = await request(pro, pending + "/preview", {
+      ...plain,
+      analysis: "Exemplo ".repeat(1200)
+    });
+    assertPdfPageLabel(longPreview, draftMark, true);
+    const { id: readyId } = await request(pro, "/professional/cases", { ...plain, patientId }, 201);
+    const ready = "/professional/cases/" + readyId;
+    await request(pro, ready + "/finalize", { version: 1, revision: 1 }, 204);
+    const { id: newCaseId } = await request(other, "/professional/cases", { ...plain, patientId }, 201);
+    const newCase = "/professional/cases/" + newCaseId;
+    await request(other, newCase + "/finalize", { version: 1, revision: 1 }, 204);
+    const otherSigned = Buffer.concat([
+      await request(other, newCase + "/1/pdf/original"),
+      Buffer.from("\n% conferido\n%%EOF\n")
+    ]);
+    await request(other, newCase + "/1/attach/assinado", otherSigned, 204, "POST", {
+      "X-Report-Revision": "2",
+      "X-Manual-Review": "confirmed"
+    });
+    await request(pro, path + "/1/release", release, 204);
+    await request(other, newCase + "/1/release", release, 204);
+    assert.equal((await request(session, "/patient")).reports.length, 2);
     await request(pro, url + "/access", { confirmed: true, action: "archive" }, 204);
+    assert.ok((await request(pro, pending)).patient.archived);
+    assert.equal((await request(other, url)).patient.archived, false);
+    await request(session, "/patient");
+    await request(pro, "/professional/cases", { ...plain, patientId }, 409);
+    await request(pro, pending, { version: 1, revision: 1, report: plain }, 409, "PUT");
+    await request(pro, pending + "/finalize", { version: 1, revision: 1 }, 409);
+    await request(pro, path + "/revise", { version: 1, revision: 4 }, 409);
+    await request(pro, ready + "/1/attach/assinado", signed, 409, "POST", {
+      "X-Report-Revision": "2",
+      "X-Manual-Review": "confirmed"
+    });
+    await request(pro, path + "/1/attach/recibo", otherSigned, 409, "POST", {
+      "X-Report-Revision": "4",
+      "X-Manual-Review": "confirmed"
+    });
+    assert.deepEqual(await request(pro, path + "/1/pdf/assinado"), signed);
+    await request(pro, path + "/1/release", release, 409);
+    await request(pro, path + "/1/release", { ...release, release: false }, 204);
+    await request(session, download, null, 404);
+    assert.deepEqual(await request(session, "/patient/reports/" + newCaseId + "/1"), otherSigned);
+    await request(other, url + "/access", { confirmed: true, action: "archive" }, 204);
     await request(session, "/patient", null, 401);
+    await request(pro, url + "/access", { confirmed: true, action: "restore" }, 204);
+    assert.equal((await request(pro, url)).account, "disabled");
+    await request(pro, url + "/access", { confirmed: true, action: "enable" }, 204);
+    const account = await one("SELECT user_id FROM patient_portal_accounts WHERE patient_id=?", [patientId]);
+    await request(await cookie(account.user_id), "/patient");
     assert.ok(
       !(await one("SELECT details FROM patients WHERE id=?", [patientId])).details.includes(
         Buffer.from(patient.name)

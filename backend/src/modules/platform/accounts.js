@@ -107,9 +107,10 @@ export async function invite(actor, purpose, target, { patient = null, user = nu
     hash = digest(value);
   await transaction(async (conn) => {
     if (patient) {
-      const p = await patientFor(actor, patient, conn, true);
+      const p = await patientFor(actor, patient, conn, false, true);
+      check(p.primary, "Acesso restrito ao responsável.", 403);
       check(
-        env.portal && p.email === target.email && age(p.birth) >= 18,
+        env.portal && p.portalAvailable && p.email === target.email && age(p.birth) >= 18,
         "Confira a idade e o e-mail do paciente.",
         422
       );
@@ -135,9 +136,10 @@ export async function invite(actor, purpose, target, { patient = null, user = nu
     check(false, "Não foi possível enviar o e-mail. Confira o SMTP e reenvie o convite.", 503);
   }
 }
-async function invitation(value, conn = db) {
+async function invitation(value, conn = db, lock = true) {
   const row = await one(
-    "SELECT * FROM patient_invitations WHERE digest=? AND used_at IS NULL AND expires>UTC_TIMESTAMP() FOR UPDATE",
+    "SELECT * FROM patient_invitations WHERE digest=? AND used_at IS NULL AND expires>UTC_TIMESTAMP()" +
+      (lock ? " FOR UPDATE" : ""),
     [digest(token.parse(value))],
     conn
   );
@@ -244,6 +246,11 @@ accounts.post(
     const input = z.object({ token, password, code }).parse(req.body);
     const hashed = await bcrypt.hash(input.password, 12);
     await transaction(async (conn) => {
+      const pending = await invitation(input.token, conn, false);
+      const patientRecord =
+        pending.purpose === "patient"
+          ? await patientFor(pending.target.owner, pending.patient_id, conn, false, true)
+          : null;
       const { target, purpose, patient_id, user_id } = await invitation(input.token, conn);
       const patient = purpose === "patient";
       let id = user_id,
@@ -262,9 +269,15 @@ accounts.post(
         }
       } else if (patient) {
         check(env.portal);
-        const p = await patientFor(target.owner, patient_id, conn, true);
+        const p = patientRecord;
         check(
-          (await one("SELECT 1 FROM platform_accounts WHERE user_id=? AND active=1", [target.owner], conn)) &&
+          p.primary &&
+            p.portalAvailable &&
+            (await one(
+              "SELECT 1 FROM platform_accounts WHERE user_id=? AND active=1",
+              [target.owner],
+              conn
+            )) &&
             p.email === target.email &&
             age(p.birth) >= 18,
           "Vínculo inválido.",

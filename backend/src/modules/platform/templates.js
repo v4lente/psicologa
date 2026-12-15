@@ -126,7 +126,7 @@ export function templates(scope) {
     "/preview",
     wrap(async (req, res) => {
       const template = await cleanTemplate(req.body);
-      res.type("application/pdf").send(await templatePdf({ snapshot: { template } }, 1, true));
+      res.type("application/pdf").send(await templatePdf({ snapshot: { template } }, 1, "sample"));
     })
   );
   if (!admin)
@@ -237,7 +237,7 @@ export function templates(scope) {
           .parse(req.body);
         check(audience === "all" || owners.length, "Selecione ao menos um profissional.", 422);
         const t = await lookup(scope, req.user.sub, id, version);
-        await templatePdf({ snapshot: { template: t.body } }, version, true);
+        await templatePdf({ snapshot: { template: t.body } }, version, "sample");
         await transaction(async (conn) => {
           const updated = await rows(
             "UPDATE document_templates SET published=?,audience=?,archived=0 WHERE id=? AND scope='global'",
