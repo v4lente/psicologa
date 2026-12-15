@@ -12,6 +12,7 @@ import { clinicalDialogs } from "./ClinicalDialogs";
 import ClinicalSession from "./ClinicalSession";
 import { replace, root, useDemoStore } from "./demo";
 import { Reports, Templates } from "./Library";
+import { canOpenWorkspace } from "./navigation";
 import { PatientList, PatientProfile } from "./Patients";
 import { ActionLink, Button, DemoContext, Dialog, useDemo } from "./shared";
 import "./workspace.css";
@@ -63,18 +64,20 @@ function SettingsPage({ admin, features }) {
   return (
     <div className="stack">
       <header className="v4-page-heading"><h1>Configurações</h1></header>
-      <section className="panel stack">
-        <h2>Minha conta</h2>
-        <div className="actions"><ActionLink to="/conta">Gerenciar senha e acesso</ActionLink></div>
-      </section>
+      {features.platform && (
+        <section className="panel stack">
+          <h2>Minha conta</h2>
+          <div className="actions"><ActionLink to="/conta">Gerenciar senha e acesso</ActionLink></div>
+        </section>
+      )}
       <section className="panel stack">
         <h2>Plataforma em uso</h2>
         <div className="actions">
-          <ActionLink to="/admin">Agenda e disponibilidade da V3</ActionLink>
-          <ActionLink to="/profissional/pacientes">Pacientes da V3</ActionLink>
-          {features.clinical && <ActionLink to="/profissional">Laudos da V3</ActionLink>}
-          {admin && <ActionLink to="/admin/equipe">Equipe</ActionLink>}
-          {admin && features.templates && <ActionLink to="/admin/modelos">Modelos globais</ActionLink>}
+          <ActionLink to="/admin">Agenda e disponibilidade</ActionLink>
+          {features.platform && <ActionLink to="/profissional/pacientes">Pacientes da V3</ActionLink>}
+          {features.clinical && <ActionLink to="/profissional">Laudos</ActionLink>}
+          {features.platform && admin && <ActionLink to="/admin/equipe">Equipe</ActionLink>}
+          {features.platform && admin && features.templates && <ActionLink to="/admin/modelos">Modelos globais</ActionLink>}
         </div>
       </section>
     </div>
@@ -82,6 +85,7 @@ function SettingsPage({ admin, features }) {
 }
 
 function DemoWorkspace({ user, logout, features }) {
+  const admin = features.platform ? user.roles.includes("admin") : user.role === "admin";
   const { data, save, error } = useDemoStore(user.id || user.sub);
   const [modal, setModal] = useState(null);
   const [transitionError, setTransitionError] = useState("");
@@ -110,7 +114,7 @@ function DemoWorkspace({ user, logout, features }) {
     setTransitionError("");
     return save((state) => ({ ...state, appointments: replace(state.appointments, { ...live, ...values, status }) }));
   }
-  const context = { data, save, error: transitionError || error, open, changeAppointment, author: user.name };
+  const context = { data, save, error: transitionError || error, open, changeAppointment, author: user.name, hasPlatform: features.platform };
   return (
     <DemoContext.Provider value={context}>
       <div className="v4">
@@ -121,7 +125,7 @@ function DemoWorkspace({ user, logout, features }) {
             <span>Thais Coletto<small>Área profissional</small></span>
           </Link>
           <div className="v4-account">
-            <Link to="/conta" className="btn btn-text"><UserRound aria-hidden="true" />Minha conta</Link>
+            {features.platform && <Link to="/conta" className="btn btn-text"><UserRound aria-hidden="true" />Minha conta</Link>}
             <button type="button" className="btn btn-text" onClick={logout}><LogOut aria-hidden="true" />Sair</button>
           </div>
         </header>
@@ -134,7 +138,7 @@ function DemoWorkspace({ user, logout, features }) {
                 </NavLink>
               ))}
             </nav>
-            {user.roles.includes("admin") && <Link className="v4-admin-link" to="/admin"><Settings aria-hidden="true" />Administração</Link>}
+            {admin && <Link className="v4-admin-link" to="/admin"><Settings aria-hidden="true" />Administração</Link>}
           </aside>
           <main id="v4-main" className="v4-main clinic" tabIndex={-1}>
             <div className="v4-demo-banner">
@@ -150,8 +154,8 @@ function DemoWorkspace({ user, logout, features }) {
               <Route path="pacientes/:patientId/:tab?" element={<PatientProfile />} />
               <Route path="atendimento/:sessionId" element={<ClinicalSession />} />
               <Route path="laudos" element={<Reports />} />
-              <Route path="modelos" element={<Templates reportsEnabled={features.templates} />} />
-              <Route path="configuracoes" element={<SettingsPage admin={user.roles.includes("admin")} features={features} />} />
+              <Route path="modelos" element={<Templates reportsEnabled={features.platform && features.templates} admin={admin} />} />
+              <Route path="configuracoes" element={<SettingsPage admin={admin} features={features} />} />
               <Route path="*" element={<EmptyState title="Página não encontrada." />} />
             </Routes>
           </main>
@@ -164,6 +168,6 @@ function DemoWorkspace({ user, logout, features }) {
 
 export default function ClinicalWorkspace() {
   const { user, logout, features } = useAuth();
-  if (!features.platform || !user?.roles?.includes("professional")) return <Navigate to="/admin" replace />;
+  if (!canOpenWorkspace(user, features)) return <Navigate to="/admin" replace />;
   return <DemoWorkspace key={user.id || user.sub} user={user} logout={logout} features={features} />;
 }

@@ -7,6 +7,7 @@ import { HomePage } from "./pages/HomePage";
 
 import { ProfessionalPage } from "./features/clinical-documents/ProfessionalPage";
 import { ClinicalCasesPage } from "./features/clinical-documents/ClinicalCasesPage";
+import { workspacePath } from "./features/workspace/navigation";
 
 import { lazy, Suspense } from "react";
 
@@ -64,7 +65,7 @@ export default function App() {
       )}
       <Route path="/" element={<HomePage />} />
       <Route
-        path="/profissional/v4/*"
+        path={workspacePath + "/*"}
         element={
           <ProtectedRoute>
             <Suspense fallback={<Loading />}>

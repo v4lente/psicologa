@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import dayjs from "dayjs";
 
 const zone = "America/Sao_Paulo";
-export const root = "/profissional/v4";
+export { workspacePath as root } from "./navigation";
 export const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: zone }).format(new Date());
 export const dateLabel = (date, options = { dateStyle: "medium" }) =>
   new Intl.DateTimeFormat("pt-BR", options).format(new Date(date + "T12:00:00"));

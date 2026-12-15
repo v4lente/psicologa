@@ -6,6 +6,7 @@ import { Botanical } from "../ui/Botanical";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { workspacePath } from "../features/workspace/navigation";
 
 export function AdminLoginPage() {
   const { login, features, loading: initializing } = useAuth();
@@ -56,7 +57,7 @@ export function AdminLoginPage() {
       const home = roles.includes("patient")
         ? "/paciente"
         : roles.includes("professional")
-          ? "/profissional/v4"
+          ? workspacePath
           : "/admin";
       navigate(professional && !roles.includes("patient") ? from : home, { replace: true });
     } catch (loginError) {

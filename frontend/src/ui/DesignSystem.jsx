@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import {
+  canOpenWorkspace, evolutionTemplatesPath, workspacePath
+} from "../features/workspace/navigation";
 
 export function Brand({ home = false }) {
   const mark = (
@@ -36,6 +39,7 @@ export function Brand({ home = false }) {
 export function WorkspaceHeader({ clinical = false }) {
   const { logout, user, features } = useAuth();
   const has = (role) => user?.roles?.includes(role);
+  const showWorkspace = canOpenWorkspace(user, features);
   const links = has("patient")
     ? [
         ["/paciente", "Início"],
@@ -47,7 +51,8 @@ export function WorkspaceHeader({ clinical = false }) {
         ["/admin", has("professional") ? "Agenda" : "Painel"],
         ...(has("professional")
           ? [
-              ["/profissional/v4", "Meu dia"],
+              [workspacePath, "Meu dia"],
+              [evolutionTemplatesPath, "Modelos de evolução"],
               ["/profissional/pacientes", "Pacientes"],
               ...(features.clinical ? [["/profissional", "Laudos"]] : []),
               ...(features.templates ? [["/profissional/modelos", "Meus modelos"]] : [])
@@ -70,15 +75,25 @@ export function WorkspaceHeader({ clinical = false }) {
         <div className="container header-inner">
           <Brand />
           <nav className="account-actions" aria-label="Conta">
+            {!features.platform && showWorkspace && (
+              <>
+                <Link className="btn btn-ghost" to={workspacePath}>
+                  <LayoutDashboard aria-hidden="true" /> Área de trabalho V4
+                </Link>
+                <Link className="btn btn-text" to={evolutionTemplatesPath}>
+                  Modelos de evolução
+                </Link>
+              </>
+            )}
             {features.platform ? null : clinical ? (
               <Link className="btn btn-ghost" to="/admin">
                 <LayoutDashboard /> Administração
               </Link>
-            ) : (
+            ) : features.clinical ? (
               <Link className="btn btn-ghost" to="/profissional">
-                <BookOpen /> Área profissional <ArrowUpRight />
+                <BookOpen /> Laudos <ArrowUpRight />
               </Link>
-            )}
+            ) : null}
             <button type="button" className="btn btn-text" onClick={logout}>
               <LogOut /> Sair
             </button>

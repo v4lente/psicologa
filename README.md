@@ -226,7 +226,9 @@ Consulte o [guia de implantação, operação e recuperação da V3](docs/plataf
 
 ## V4 | Demonstração da área de trabalho clínica
 
-Com a V3 ativa, entre com uma conta de psicólogo e acesse **Meu dia** em `/profissional/v4`. A demonstração começa com pacientes e consultas fictícios. É possível experimentar a agenda, receber pacientes, registrar uma sessão e consultar o prontuário. Os rascunhos e as demais alterações permanecem na mesma aba ao recarregar a página.
+No painel administrativo legado, acesse **Área de trabalho V4** ou **Modelos de evolução** no cabeçalho. Com a V3 ativa, entre com uma conta de psicólogo e use os atalhos **Meu dia** e **Modelos de evolução**. A demonstração abre em `/profissional/v4` e usa pacientes e consultas fictícios. Os rascunhos e as demais alterações permanecem na mesma aba ao recarregar a página.
+
+Em **Modelos de evolução**, clique em **Novo modelo** para definir campos e instruções que podem ser usados nas evoluções clínicas da demonstração. Para criar modelos de laudo, habilite a biblioteca da V3 conforme o [guia de implantação](docs/plataforma-v3.md). Use **Meus modelos** para modelos privados ou **Modelos globais** para distribuir modelos à equipe.
 
 Use somente dados fictícios. Os registros da demonstração ficam no armazenamento de sessão do navegador. A implantação clínica definitiva está descrita na [especificação da V4](docs/plataforma-v4.md).
 

@@ -26,7 +26,7 @@ export function Reports() {
   );
 }
 
-export function Templates({ reportsEnabled }) {
+export function Templates({ reportsEnabled, admin }) {
   const { data, save, error } = useDemo();
   const [creating, setCreating] = useState(false);
   const [instructions, setInstructions] = useState(blankDoc);
@@ -44,7 +44,15 @@ export function Templates({ reportsEnabled }) {
             <ul>{template.fields.map((field) => <li key={field}>{field}</li>)}</ul>
           </details>
         ))}
-        {reportsEnabled && <Link to="/profissional/modelos">Consultar modelos de laudo da V3</Link>}
+      </section>
+      <section className="panel stack">
+        <h2>Modelos de laudo</h2>
+        {reportsEnabled ? (
+          <div className="actions">
+            <Link className="btn btn-ghost" to="/profissional/modelos">Meus modelos de laudo</Link>
+            {admin && <Link className="btn btn-ghost" to="/admin/modelos">Modelos globais de laudo</Link>}
+          </div>
+        ) : <p className="muted">A criação de modelos de laudo fica disponível com a biblioteca de modelos da V3 ativa.</p>}
       </section>
       {creating && (
         <Dialog title="Novo modelo de evolução" close={() => setCreating(false)}>

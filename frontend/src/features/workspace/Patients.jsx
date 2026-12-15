@@ -180,7 +180,7 @@ function Registration({ patient }) {
 }
 
 function Portal({ patient }) {
-  const { save } = useDemo();
+  const { save, hasPlatform } = useDemo();
   const setStatus = (portal) => save((data) => ({ ...data, patients: replace(data.patients, { ...patient, portal }) }));
   return (
     <section className="panel stack">
@@ -194,7 +194,7 @@ function Portal({ patient }) {
           {patient.portal === "Suspenso" && <Button onClick={() => setStatus("Ativo")}>Reativar acesso</Button>}
         </div>
       )}
-      <div><Link to="/profissional/pacientes">Abrir cadastro e gestão de portal da V3</Link></div>
+      {hasPlatform && <div><Link to="/profissional/pacientes">Abrir cadastro e gestão de portal da V3</Link></div>}
     </section>
   );
 }
