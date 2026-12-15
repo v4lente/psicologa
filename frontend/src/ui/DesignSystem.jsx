@@ -47,6 +47,7 @@ export function WorkspaceHeader({ clinical = false }) {
         ["/admin", has("professional") ? "Agenda" : "Painel"],
         ...(has("professional")
           ? [
+              ["/profissional/v4", "Meu dia"],
               ["/profissional/pacientes", "Pacientes"],
               ...(features.clinical ? [["/profissional", "Laudos"]] : []),
               ...(features.templates ? [["/profissional/modelos", "Meus modelos"]] : [])

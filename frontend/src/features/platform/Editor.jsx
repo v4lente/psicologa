@@ -68,21 +68,28 @@ const extensions = [
   TableKit,
   Indent
 ];
-export default function Editor({ content, onChange, fields, label }) {
+export default function Editor({ content, onChange, fields, label, compact = false, readOnly = false, onCopySelection }) {
   const picker = useRef(),
     [error, fail] = useState("");
   const editor = useEditor({
     extensions: fields ? [...extensions, Variable, Image, Break] : extensions,
     content,
+    editable: !readOnly,
     editorProps: {
-      attributes: { "aria-label": label, role: "textbox", "aria-multiline": "true" },
+      attributes: {
+        "aria-label": label,
+        role: "textbox",
+        "aria-multiline": "true",
+        ...(readOnly && { "aria-readonly": "true" })
+      },
       transformPastedHTML: (html) =>
         html.replace(/<[^>]+>/g, (t) => (t.startsWith("</p") || t.startsWith("<br") ? "<br>" : ""))
     },
-    onUpdate: ({ editor }) => onChange(editor.getJSON()),
+    onUpdate: ({ editor }) => onChange?.(editor.getJSON()),
     shouldRerenderOnTransaction: true
   });
   if (!editor) return null;
+  if (readOnly) return <div className="clinic-editor"><EditorContent editor={editor} /></div>;
   const chain = () => editor.chain().focus();
   const btn = (label, work, active) => (
     <button
@@ -120,27 +127,31 @@ export default function Editor({ content, onChange, fields, label }) {
         {btn("Negrito", () => chain().toggleBold().run(), editor.isActive("bold"))}
         {btn("Itálico", () => chain().toggleItalic().run(), editor.isActive("italic"))}
         {btn("Sublinhado", () => chain().toggleUnderline().run(), editor.isActive("underline"))}
-        {menu("Fonte", ["Helvetica", "Times", "Courier"], (v) => chain().setFontFamily(v).run())}
-        {menu("Tamanho", [8, 10, 11, 12, 14, 16, 18, 20, 22, 24], (v) =>
-          chain()
-            .setFontSize(v + "pt")
-            .run()
+        {!compact && (
+          <>
+            {menu("Fonte", ["Helvetica", "Times", "Courier"], (v) => chain().setFontFamily(v).run())}
+            {menu("Tamanho", [8, 10, 11, 12, 14, 16, 18, 20, 22, 24], (v) =>
+              chain()
+                .setFontSize(v + "pt")
+                .run()
+            )}
+            <input
+              type="color"
+              aria-label="Cor do texto"
+              onChange={(e) => chain().setColor(e.target.value).run()}
+            />
+            {menu("Alinhar", ["Esquerda", "Centro", "Direita", "Justificar"], (v) =>
+              chain()
+                .setTextAlign({ Esquerda: "left", Centro: "center", Direita: "right", Justificar: "justify" }[v])
+                .run()
+            )}
+            {btn("− Recuo", () => indent(-1))}
+            {btn("+ Recuo", () => indent(1))}
+          </>
         )}
-        <input
-          type="color"
-          aria-label="Cor do texto"
-          onChange={(e) => chain().setColor(e.target.value).run()}
-        />
-        {menu("Alinhar", ["Esquerda", "Centro", "Direita", "Justificar"], (v) =>
-          chain()
-            .setTextAlign({ Esquerda: "left", Centro: "center", Direita: "right", Justificar: "justify" }[v])
-            .run()
-        )}
-        {btn("− Recuo", () => indent(-1))}
-        {btn("+ Recuo", () => indent(1))}
         {btn("• Lista", () => chain().toggleBulletList().run())}
         {btn("1. Lista", () => chain().toggleOrderedList().run())}
-        {!table && btn("Tabela", () => chain().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run())}
+        {!compact && !table && btn("Tabela", () => chain().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run())}
         {table && (
           <>
             {btn("+ Linha", () => chain().addRowAfter().run())}
@@ -194,6 +205,16 @@ export default function Editor({ content, onChange, fields, label }) {
           </>
         )}
         {btn("Desfazer", () => chain().undo().run())}
+        {onCopySelection && (
+          <button type="button" disabled={editor.state.selection.empty}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const { from, to } = editor.state.selection;
+              onCopySelection(editor.state.doc.textBetween(from, to, "\n"));
+            }}>
+            Copiar seleção para evolução
+          </button>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
       <EditorContent editor={editor} />

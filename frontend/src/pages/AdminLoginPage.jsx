@@ -25,7 +25,7 @@ export function AdminLoginPage() {
   }, [activation, token]);
   const navigate = useNavigate();
   const from = useLocation().state?.from;
-  const professional = from === "/profissional" || from === "/para-psicologos";
+  const professional = from?.startsWith("/profissional") || from === "/para-psicologos";
   const [form, setForm] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -52,9 +52,13 @@ export function AdminLoginPage() {
         setChallenge(result);
         return;
       }
-      navigate(result.user.roles?.includes("patient") ? "/paciente" : professional ? from : "/admin", {
-        replace: true
-      });
+      const roles = result.user.roles || [];
+      const home = roles.includes("patient")
+        ? "/paciente"
+        : roles.includes("professional")
+          ? "/profissional/v4"
+          : "/admin";
+      navigate(professional && !roles.includes("patient") ? from : home, { replace: true });
     } catch (loginError) {
       setError(loginError.message);
     } finally {

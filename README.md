@@ -224,6 +224,12 @@ Aplicacao atual:
 
 Consulte o [guia de implantação, operação e recuperação da V3](docs/plataforma-v3.md). A ativação exige migração explícita e configuração de contas. O build mantém a V2 como padrão.
 
+## V4 | Demonstração da área de trabalho clínica
+
+Com a V3 ativa, entre com uma conta de psicólogo e acesse **Meu dia** em `/profissional/v4`. A demonstração começa com pacientes e consultas fictícios. É possível experimentar a agenda, receber pacientes, registrar uma sessão e consultar o prontuário. Os rascunhos e as demais alterações permanecem na mesma aba ao recarregar a página.
+
+Use somente dados fictícios. Os registros da demonstração ficam no armazenamento de sessão do navegador. A implantação clínica definitiva está descrita na [especificação da V4](docs/plataforma-v4.md).
+
 ## V2 | Site e área profissional (homologação)
 
 A página clínica mantém a agenda pública. No painel autenticado, **Para psicólogos** (`/para-psicologos`) abre a demonstração fictícia. Seu conteúdo vem de `GET /api/admin/professional-preview` e exige uma sessão de administrador. O acesso à demonstração independe da habilitação dos laudos. Os casos em `/profissional` continuam exigindo o módulo ativo e um perfil profissional. Não há catálogo, aplicação ou correção de testes nesta versão.

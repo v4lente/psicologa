@@ -11,6 +11,7 @@ import { ClinicalCasesPage } from "./features/clinical-documents/ClinicalCasesPa
 import { lazy, Suspense } from "react";
 
 const Platform = lazy(() => import("./features/platform/Platform"));
+const ClinicalWorkspace = lazy(() => import("./features/workspace/ClinicalWorkspace"));
 const DesignGuide = import.meta.env.DEV ? lazy(() => import("./ui/DesignGuide")) : null;
 
 function ProtectedRoute({ children }) {
@@ -62,6 +63,16 @@ export default function App() {
         />
       )}
       <Route path="/" element={<HomePage />} />
+      <Route
+        path="/profissional/v4/*"
+        element={
+          <ProtectedRoute>
+            <Suspense fallback={<Loading />}>
+              <ClinicalWorkspace />
+            </Suspense>
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/para-psicologos"
         element={
