@@ -89,6 +89,8 @@ Use `npm run build:frontend` com `CLINICAL_WORKSPACE_ACTIVATE_ON_BUILD=true` na 
 
 Se a migração falhar após criar tabelas, consulte o log da implantação e confira o estado do banco antes de prosseguir. Para bancos que já passaram pela migração da plataforma, siga as etapas da [área de trabalho e prontuário](docs/plataforma-v4.md).
 
+Se o log informar `Source: previous deployment source` seguido de erro ao localizar `frontend/package.json`, faça uma implantação a partir do repositório completo. Se o painel oferecer upload de ZIP, também é possível compilar o frontend com `npm --prefix backend run build:assets` na raiz do repositório e empacotar `backend/` com `backend/public/`, deixando de fora `.env` e `node_modules`. Mantenha `backend` como diretório raiz e `npm run build:frontend` como comando de construção.
+
 Notas importantes para evitar erro 503:
 
 - Nao use `src/app.js` como entrada (esse arquivo nao inicia o servidor HTTP).
