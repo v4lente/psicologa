@@ -100,3 +100,6 @@
   .login-brand .botanical { height: 40%; right: -2.5rem; }
   .admin-form .checkbox-row { min-height: 2rem; }
 }
+.platform-links div{display:flex;flex-wrap:wrap;gap:.25rem;padding:.75rem 0}
+.platform-links a{display:flex;text-decoration:none;align-items:center;color:var(--plum);font-weight:700;font-size:var(--label);padding:.7rem .95rem;border-radius:var(--pill)}
+.platform-links a.active,.platform-links a:hover{background:var(--blush);color:var(--berry)}

@@ -1,11 +1,7 @@
 import { app } from "./app.js";
 import { runAutoMigrations } from "./bootstrap/autoMigrate.js";
-import {
-  markBootstrapAttempt,
-  markBootstrapError,
-  markBootstrapReady
-} from "./bootstrap/runtimeState.js";
-import { pingDatabase } from "./config/db.js";
+import { markBootstrapAttempt, markBootstrapError, markBootstrapReady } from "./bootstrap/runtimeState.js";
+import { db, pingDatabase } from "./config/db.js";
 import { env } from "./config/env.js";
 import { ensureAdminUser } from "./modules/auth/auth.service.js";
 
@@ -18,7 +14,20 @@ async function bootstrapDependencies() {
     try {
       await runAutoMigrations();
       await pingDatabase();
-      await ensureAdminUser();
+      const [platform] = await db.execute(
+        "SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='platform_accounts'"
+      );
+      if (Boolean(platform.length) !== env.platform)
+        throw Error("Confira PLATFORM_V3 e a migração do banco antes de ativar a API.");
+      if (env.platform) {
+        await db.query("SELECT owner_id,patient_id FROM appointments LIMIT 0");
+        await db.query("SELECT template_id,template_version FROM clinical_report_versions LIMIT 0");
+        const [[owner]] = await db.execute(
+          "SELECT 1 FROM users u JOIN clinical_profiles c ON u.id=c.owner_id JOIN platform_accounts a ON a.user_id=u.id WHERE u.email=? AND a.active=1 AND u.role='admin'",
+          [env.adminEmail]
+        );
+        if (!owner) throw Error("Administrador da agenda pública não provisionado.");
+      } else await ensureAdminUser();
       markBootstrapReady();
       console.log("Bootstrap de dependencias concluido.");
       return;

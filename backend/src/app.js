@@ -26,30 +26,46 @@ export const app = express();
 app.use(
   cors({
     origin: env.frontendOrigin.split(",").map((origin) => origin.trim()),
-    credentials: false
+    credentials: env.platform
   })
 );
 app.use(helmet());
-app.use(express.json({ limit: "1mb" }));
-app.use(morgan(env.nodeEnv === "production" ? "combined" : "dev"));
+app.use(express.json({ limit: env.platform ? "4mb" : "1mb" }));
+app.use(
+  morgan(
+    env.platform ? ":method :status :response-time ms" : env.nodeEnv === "production" ? "combined" : "dev"
+  )
+);
 
 app.get("/api/health", (req, res) => {
   const runtime = getRuntimeState();
   res.json({
     ok: true,
     timestamp: new Date().toISOString(),
-    bootstrap: runtime.bootstrap
+    bootstrap: {
+      ...runtime.bootstrap,
+      lastError: runtime.bootstrap.lastError ? "Falha ao iniciar dependências." : null
+    }
   });
 });
 
-app.use("/api", router);
+app.use(
+  "/api",
+  (req, res, next) => {
+    const state = getRuntimeState().bootstrap;
+    if (state.attempts > 0 && !state.ready)
+      return res.status(503).json({ error: "Inicializando banco de dados." });
+    next();
+  },
+  router
+);
 
 app.use("/api/*", (req, res) => {
   res.status(404).json({ error: "Rota de API nao encontrada" });
 });
 
 if (hasFrontendBuild) {
-  app.get("/para-psicologos", (req, res, next) => {
+  app.get(["/para-psicologos", "/paciente*", "/profissional*", "/conta*", "/admin*"], (req, res, next) => {
     res.set("X-Robots-Tag", "noindex, nofollow");
     next();
   });

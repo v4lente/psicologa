@@ -1,0 +1,143 @@
+.clinic,
+.clinic .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.clinic {
+  gap: var(--space-5);
+}
+.clinic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: end;
+  gap: var(--space-4);
+}
+.clinic-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--edge);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.clinic-row:last-child {
+  border: 0;
+}
+.clinic-row p,
+.clinic summary + p {
+  color: var(--muted);
+  font-size: var(--label);
+}
+.clinic summary {
+  cursor: pointer;
+  color: var(--berry);
+  font-weight: 750;
+}
+.clinic details[open] summary {
+  margin-bottom: 1rem;
+}
+.clinic-fields {
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  background: var(--lavender);
+}
+.clinic-fields form {
+  margin-top: 1rem;
+}
+.clinic-editor {
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.clinic-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  background: var(--canvas);
+  padding: 0.75rem;
+  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: 1px solid var(--edge);
+}
+.clinic-tools select,
+.clinic-tools button,
+.clinic-tools input:not([type="checkbox"]) {
+  border: 1px solid var(--edge);
+  background-color: white;
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  min-height: 2.4rem;
+  width: auto;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.clinic-tools select {
+  padding-right: 1.8rem;
+  max-width: 11rem;
+}
+.clinic-tools input[type="color"] {
+  width: 3rem;
+}
+.clinic-tools button:hover,
+.clinic-tools button[aria-pressed="true"] {
+  background: var(--plum);
+  color: white;
+}
+.clinic-editor .tiptap {
+  padding: var(--inset);
+  min-height: 14rem;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+.clinic-editor .tiptap img {
+  max-width: 100%;
+  height: auto;
+}
+.clinic-editor .ProseMirror-selectednode {
+  outline: 2px solid var(--berry);
+}
+.clinic-editor table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.clinic-editor :is(td, th) {
+  border: 1px solid var(--control-edge);
+  padding: 0.4rem;
+}
+.clinic-chip {
+  background: var(--mint);
+  color: var(--leaf);
+  padding: 0.1rem 0.45rem;
+  border-radius: 0.3rem;
+  font: 700 var(--small) var(--body);
+}
+.clinic-break {
+  text-align: center;
+  color: var(--muted);
+  border-block: 1px dashed var(--edge);
+}
+.clinic-preview {
+  width: 100%;
+  height: 70vh;
+  border: 1px solid var(--edge);
+}
+.clinic .btn {
+  white-space: normal;
+}
+.clinic h2 {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .clinic .actions {
+    gap: 0.5rem;
+  }
+  .clinic .btn {
+    padding-inline: 0.8rem;
+  }
+  .clinic-tools {
+    padding: 0.4rem;
+  }
+}

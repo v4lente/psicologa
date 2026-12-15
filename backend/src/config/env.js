@@ -52,6 +52,9 @@ if (!resolvedDbName) {
 }
 
 export const env = {
+  platform: process.env.PLATFORM_V3 === "true",
+  portal: process.env.PATIENT_PORTAL_ENABLED === "true",
+  templates: process.env.TEMPLATES_ENABLED === "true",
   nodeEnv: process.env.NODE_ENV || "development",
   port: Number(
     process.env.PORT || process.env.APP_PORT || process.env.HOSTINGER_PORT || 3000

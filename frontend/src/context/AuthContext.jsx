@@ -1,3 +1,4 @@
+import { apiRequest } from "../api/client";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { adminApi } from "../api/adminApi";
 
@@ -6,17 +7,24 @@ const TOKEN_KEY = "thais_admin_token";
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
+  const [features, setFeatures] = useState({});
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     async function load() {
-      if (!token) {
-        setLoading(false);
-        return;
-      }
       try {
+        const session = await apiRequest("/auth/session");
+        if (!active) return;
+        setFeatures(session.features || {});
+        if (session.features?.platform) {
+          localStorage.removeItem(TOKEN_KEY);
+          setUser(session.user);
+          setToken(session.user ? "cookie" : null);
+          return;
+        }
+        if (!token) return;
         const data = await adminApi.me(token);
         if (!active) return;
         setUser(data.user);
@@ -32,19 +40,36 @@ export function AuthProvider({ children }) {
       }
     }
     load();
+    const clear = () => {
+      setUser(null);
+      setToken(null);
+    };
+    window.addEventListener("session-expired", clear);
     return () => {
       active = false;
+      window.removeEventListener("session-expired", clear);
     };
-  }, [token]);
+  }, []);
 
-  async function login(email, password) {
-    const data = await adminApi.login({ email, password });
-    localStorage.setItem(TOKEN_KEY, data.token);
-    setToken(data.token);
+  async function login(email, password, code) {
+    const data = await adminApi.login({ email, password, code });
+    if (data.challenge) return data;
+    if (data.token) localStorage.setItem(TOKEN_KEY, data.token);
+    setToken(data.token || "cookie");
+    if (data.user.features) setFeatures(data.user.features);
     setUser(data.user);
+    return data;
   }
 
-  function logout() {
+  async function logout() {
+    if (token === "cookie") {
+      try {
+        await apiRequest("/auth/logout", { method: "POST" });
+      } catch {
+        window.alert("Falha ao encerrar a sessão. Tente novamente.");
+        return;
+      }
+    }
     localStorage.removeItem(TOKEN_KEY);
     setToken(null);
     setUser(null);
@@ -52,6 +77,7 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(
     () => ({
+      features,
       token,
       user,
       loading,
@@ -59,7 +85,7 @@ export function AuthProvider({ children }) {
       login,
       logout
     }),
-    [token, user, loading]
+    [features, token, user, loading]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

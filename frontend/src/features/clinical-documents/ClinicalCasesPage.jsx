@@ -1,3 +1,6 @@
+import { Link, useSearchParams } from "react-router-dom";
+import { ReportFields, ReportPreview } from "../platform/ReportFields";
+import { api as request, br } from "../platform/shared";
 import { useEffect, useMemo, useState } from "react";
 import { FileCheck, Plus, RefreshCw, ArrowLeft } from "lucide-react";
 import { EmptyState, Loading, Notice, WorkspaceHeader } from "../../ui/DesignSystem";
@@ -91,7 +94,12 @@ function AttachmentForm({ kind, busy, onUpload }) {
 }
 
 export function ClinicalCasesPage() {
-  const { token } = useAuth();
+  const { token, features } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const caseId = params.get("case");
+  useEffect(() => {
+    if (features.platform && caseId) run(() => open(caseId));
+  }, [caseId]);
   const api = useMemo(() => clinicalApi(token), [token]);
   const [cases, setCases] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -142,6 +150,7 @@ export function ClinicalCasesPage() {
   }
   function closeCase() {
     if (dirty && !window.confirm("Descartar as alterações não salvas?")) return;
+    if (caseId) setParams({}, { replace: true });
     setSelected(null);
     setForm(empty);
     setError("");
@@ -215,33 +224,39 @@ export function ClinicalCasesPage() {
                   ))}
                 </div>
                 {cases.length === 100 && <p>Exibindo os 100 casos atualizados mais recentemente.</p>}
-                <form
-                  className="panel stack pro-section"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    run(async () => {
-                      const { id } = await api.create({ ...empty, label });
-                      setLabel("");
-                      await open(id);
-                      await refresh();
-                    }, "Rascunho criado.");
-                  }}
-                >
-                  <h2>Novo caso</h2>
-                  <label>
-                    Referência interna (evite o nome completo)
-                    <input
-                      value={label}
-                      required
-                      minLength={2}
-                      maxLength={100}
-                      onChange={(event) => setLabel(event.target.value)}
-                    />
-                  </label>
-                  <button className="btn btn-primary" type="submit" disabled={busy}>
-                    <Plus /> Criar rascunho
-                  </button>
-                </form>
+                {features.platform ? (
+                  <Link className="btn btn-primary" to="/profissional/pacientes">
+                    Novo laudo pela ficha do paciente
+                  </Link>
+                ) : (
+                  <form
+                    className="panel stack pro-section"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      run(async () => {
+                        const { id } = await api.create({ ...empty, label });
+                        setLabel("");
+                        await open(id);
+                        await refresh();
+                      }, "Rascunho criado.");
+                    }}
+                  >
+                    <h2>Novo caso</h2>
+                    <label>
+                      Referência interna (evite o nome completo)
+                      <input
+                        value={label}
+                        required
+                        minLength={2}
+                        maxLength={100}
+                        onChange={(event) => setLabel(event.target.value)}
+                      />
+                    </label>
+                    <button className="btn btn-primary" type="submit" disabled={busy}>
+                      <Plus /> Criar rascunho
+                    </button>
+                  </form>
+                )}
               </>
             )}
           </>
@@ -257,6 +272,11 @@ export function ClinicalCasesPage() {
                 {states[selected.status]} · v{selected.version}
               </span>
             </div>
+            {selected.patient && (
+              <Link to={"/profissional/pacientes/" + selected.patient.id}>
+                {selected.patient.name} · {br(selected.patient.birth)} → Ficha do paciente
+              </Link>
+            )}
             <div className="pro-editor">
               {selected.status === "draft" ? (
                 <form
@@ -293,6 +313,7 @@ export function ClinicalCasesPage() {
                       onChange={(event) => setForm({ ...form, city: event.target.value })}
                     />
                   </label>
+                  {selected.model && <ReportFields model={selected.model} form={form} setForm={setForm} />}
                   {fields.map(([id, text]) => (
                     <label key={id}>
                       {text}
@@ -372,12 +393,16 @@ export function ClinicalCasesPage() {
                 <p>
                   {selected.author.author} · CRP {selected.author.crp}
                 </p>
-                {fields.map(([id, text]) => (
-                  <section key={id}>
-                    <h3>{text}</h3>
-                    <p>{form[id] || "A preencher"}</p>
-                  </section>
-                ))}
+                {selected.model ? (
+                  <ReportPreview id={selected.id} run={run} busy={busy} form={form} />
+                ) : (
+                  fields.map(([id, text]) => (
+                    <section key={id}>
+                      <h3>{text}</h3>
+                      <p>{form[id] || "A preencher"}</p>
+                    </section>
+                  ))
+                )}
                 {form.city && <p>{form.city}</p>}
               </article>
             </div>
@@ -398,7 +423,7 @@ export function ClinicalCasesPage() {
             )}
             <section className="panel stack pro-section" aria-label="Histórico das versões">
               <h2>Versões</h2>
-              {selected.versions.map(({ version, status }) => (
+              {selected.versions.map(({ version, status, released }) => (
                 <div key={version} className="pro-version">
                   <strong>Versão {version}</strong> · {states[status]}
                   <div className="actions">
@@ -418,6 +443,40 @@ export function ClinicalCasesPage() {
                         onClick={() => run(() => download(version, "assinado"))}
                       >
                         PDF assinado
+                      </button>
+                    )}
+                    {features.portal && selected.patient && ["signed", "delivered"].includes(status) && (
+                      <button
+                        className="btn btn-ghost"
+                        type="button"
+                        disabled={busy || dirty}
+                        onClick={() => {
+                          const action = released ? "Revogar acesso" : "Liberar PDF assinado";
+                          if (
+                            window.confirm(
+                              action +
+                                " · versão " +
+                                version +
+                                " · " +
+                                selected.patient.name +
+                                " · " +
+                                br(selected.patient.birth) +
+                                "?"
+                            )
+                          )
+                            run(
+                              async () => {
+                                await request(
+                                  "/professional/cases/" + selected.id + "/" + version + "/release",
+                                  { release: !released, confirmed: true, patientId: selected.patient.id }
+                                );
+                                await open(selected.id);
+                              },
+                              released ? "Acesso revogado." : "Versão disponível no portal do paciente."
+                            );
+                        }}
+                      >
+                        {released ? "Revogar acesso" : "Liberar para o paciente"}
                       </button>
                     )}
                     {status === "delivered" && (

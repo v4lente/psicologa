@@ -220,6 +220,10 @@ Aplicacao atual:
 - Footer/Favicon: `logo-mark.svg`
 - SEO social: `og-image.svg` via `og:image` e `twitter:image`
 
+## V3 | Modelos, pacientes e portal
+
+Consulte o [guia de implantação, operação e recuperação da V3](docs/plataforma-v3.md). A ativação exige migração explícita e configuração de contas. O build mantém a V2 como padrão.
+
 ## V2 | Site e área profissional (homologação)
 
 A página clínica mantém a agenda pública. No painel autenticado, **Para psicólogos** (`/para-psicologos`) abre a demonstração fictícia. Seu conteúdo vem de `GET /api/admin/professional-preview` e exige uma sessão de administrador. O acesso à demonstração independe da habilitação dos laudos. Os casos em `/profissional` continuam exigindo o módulo ativo e um perfil profissional. Não há catálogo, aplicação ou correção de testes nesta versão.

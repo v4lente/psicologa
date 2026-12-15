@@ -1,3 +1,5 @@
+import { env } from "../../config/env.js";
+const owner = (req) => (env.platform ? req.user.sub : null);
 import { asyncHandler } from "../../shared/utils/asyncHandler.js";
 import { availabilitySchema, dateQuerySchema } from "./availability.schema.js";
 import {
@@ -15,24 +17,24 @@ export const listPublic = asyncHandler(async (req, res) => {
 });
 
 export const listAdmin = asyncHandler(async (req, res) => {
-  const data = await listAdminAvailabilities();
+  const data = await listAdminAvailabilities(owner(req));
   res.json(data);
 });
 
 export const create = asyncHandler(async (req, res) => {
   const payload = availabilitySchema.parse(req.body);
-  const data = await createAvailability(payload);
+  const data = await createAvailability(payload, owner(req));
   res.status(201).json(data);
 });
 
 export const update = asyncHandler(async (req, res) => {
   const payload = availabilitySchema.parse(req.body);
-  await updateAvailability(Number(req.params.id), payload);
+  await updateAvailability(Number(req.params.id), payload, owner(req));
   res.status(204).send();
 });
 
 export const remove = asyncHandler(async (req, res) => {
-  await deleteAvailability(Number(req.params.id));
+  await deleteAvailability(Number(req.params.id), owner(req));
   res.status(204).send();
 });
 

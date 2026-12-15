@@ -1,26 +1,37 @@
+import { publicOwner, transaction, one, timeline, patientFor } from "../platform/common.js";
 import { db } from "../../config/db.js";
 import { AppError } from "../../shared/errors/AppError.js";
 import { ensureSlotIsAvailable } from "../availability/availability.service.js";
 import { createGoogleCalendarEventForAppointment } from "../integrations/google/google.service.js";
 import { sendAppointmentWhatsappMessage } from "../integrations/whatsapp/whatsapp.service.js";
 
-export async function createAppointment(payload) {
-  const slot = await ensureSlotIsAvailable(payload.date, payload.startTime);
-
-  const [result] = await db.query(
-    "INSERT INTO appointments (patient_name, email, phone, notes, date, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'scheduled')",
-    [
-      payload.patientName,
-      payload.email,
-      payload.phone,
-      null,
-      payload.date,
-      payload.startTime,
-      slot.endTime
-    ]
-  );
-
+export async function createAppointment(payload, scope) {
+  const owner = scope?.owner ?? (await publicOwner());
+  const { slot, result } = await transaction(async (conn) => {
+    if (owner) await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);
+    if (scope) await patientFor(owner, scope.patient, conn, true);
+    const slot = await ensureSlotIsAvailable(payload.date, payload.startTime, owner, conn);
+    const [result] = await conn.execute(
+      "INSERT INTO appointments(patient_name,email,phone,date,start_time,end_time,status" +
+        (owner ? ",owner_id,patient_id" : "") +
+        ") VALUES(?,?,?,?,?,?,'scheduled'" +
+        (owner ? ",?,?" : "") +
+        ")",
+      [
+        payload.patientName,
+        payload.email,
+        payload.phone,
+        payload.date,
+        payload.startTime,
+        slot.endTime,
+        ...(owner ? [owner, scope?.patient || null] : [])
+      ]
+    );
+    if (scope) await timeline(owner, scope.patient, "scheduled", result.insertId, conn);
+    return { slot, result };
+  });
   const appointment = {
+    owner,
     id: result.insertId,
     patientName: payload.patientName,
     email: payload.email,
@@ -84,7 +95,12 @@ export async function createAppointment(payload) {
       googleResult.status,
       whatsappResult.messageId,
       whatsappResult.status,
-      [googleResult.status === "failed" ? "Falha no calendário." : "", whatsappResult.status === "failed" ? "Falha na notificação." : ""].filter(Boolean).join(" ") || null,
+      [
+        googleResult.status === "failed" ? "Falha no calendário." : "",
+        whatsappResult.status === "failed" ? "Falha na notificação." : ""
+      ]
+        .filter(Boolean)
+        .join(" ") || null,
       result.insertId
     ]
   );
@@ -97,9 +113,13 @@ export async function createAppointment(payload) {
   };
 }
 
-export async function listAppointments({ dateFrom, dateTo, status }) {
+export async function listAppointments({ owner, dateFrom, dateTo, status }) {
   const filters = [];
   const params = [];
+  if (owner) {
+    filters.push("owner_id=?");
+    params.push(owner);
+  }
 
   if (dateFrom) {
     filters.push("date >= ?");
@@ -144,13 +164,25 @@ export async function listAppointments({ dateFrom, dateTo, status }) {
   return rows;
 }
 
-export async function updateAppointmentStatus(id, status) {
-  const [result] = await db.query(
-    "UPDATE appointments SET status = ?, updated_at = NOW() WHERE id = ?",
-    [status, id]
-  );
-
-  if (result.affectedRows === 0) {
-    throw new AppError("Agendamento nao encontrado", 404);
-  }
+export async function updateAppointmentStatus(id, status, owner) {
+  await transaction(async (conn) => {
+    if (owner && status !== "cancelled") {
+      await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);
+      const conflicts = await one(
+        "SELECT 1 FROM appointments a JOIN appointments b ON a.owner_id=b.owner_id AND a.date=b.date AND a.id<>b.id WHERE a.id=? AND a.owner_id=? AND b.status<>'cancelled' AND a.start_time<b.end_time AND b.start_time<a.end_time LIMIT 1",
+        [id, owner],
+        conn
+      );
+      if (conflicts) throw new AppError("Já existe uma consulta neste horário.", 409);
+    }
+    const [result] = await conn.execute(
+      "UPDATE appointments SET status=?,updated_at=NOW() WHERE id=?" + (owner ? " AND owner_id=?" : ""),
+      owner ? [status, id, owner] : [status, id]
+    );
+    if (!result.affectedRows) throw new AppError("Agendamento não encontrado.", 404);
+    if (owner) {
+      const a = await one("SELECT patient_id FROM appointments WHERE id=? AND owner_id=?", [id, owner], conn);
+      if (a?.patient_id) await timeline(owner, a.patient_id, status, id, conn);
+    }
+  });
 }

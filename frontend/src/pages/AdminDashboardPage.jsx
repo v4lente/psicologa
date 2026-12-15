@@ -17,11 +17,14 @@ const tabs = [
 ];
 
 export function AdminDashboardPage() {
-  const { token, user } = useAuth();
+  const { token, user, features } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const tab = searchParams.get("tab") === "integrations" ? "settings" : searchParams.get("tab");
-  const current = tabs.find((item) => item.id === tab) || tabs[0];
+  const allowed = tabs.filter(
+    (t) => !features.platform || user.roles.includes(t.id === "content" ? "admin" : "professional")
+  );
+  const current = allowed.find((item) => item.id === tab) || allowed[0];
   const activeTab = current.id;
 
   useEffect(() => {
@@ -55,7 +58,7 @@ export function AdminDashboardPage() {
         </header>
         <nav className="tabs" aria-label="Painel administrativo">
           <div className="container">
-            {tabs.map((tab) => (
+            {allowed.map((tab) => (
               <button
                 key={tab.id}
                 type="button"

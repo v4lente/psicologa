@@ -29,6 +29,7 @@ def handle(route):
         bookings.append(req.post_data_json)
         if len(bookings) == 1: return out({"error":"Horário indisponível"},409)
         return out({"id":1,"googleCalendarStatus":"not_configured","whatsappStatus":"not_configured"},201)
+    if path == "/auth/session": return out({"features":{"platform":False},"user":None})
     if path == "/auth/login": return out({"user":{"name":"Pessoa teste"},"token":"test-token"})
     if path == "/auth/me": return out({"user":{"name":"Pessoa teste"}})
     if path == "/admin/professional-preview":

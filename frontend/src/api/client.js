@@ -1,6 +1,9 @@
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 
-export async function apiRequest(path, { method = "GET", token, body, query, raw = false, download = false, headers = {} } = {}) {
+export async function apiRequest(
+  path,
+  { method = "GET", token, body, query, raw = false, download = false, headers = {} } = {}
+) {
   const isAbsoluteApiUrl = /^https?:\/\//i.test(API_URL);
   const base = API_URL.endsWith("/") ? API_URL.slice(0, -1) : API_URL;
   const finalPath = path.startsWith("/") ? path : `/${path}`;
@@ -18,10 +21,12 @@ export async function apiRequest(path, { method = "GET", token, body, query, raw
 
   const response = await fetch(url.toString(), {
     method,
+    credentials: "include",
     headers: {
+      "X-Clinic-Request": "1",
       ...(body ? { "Content-Type": raw ? "application/pdf" : "application/json" } : {}),
       ...headers,
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
+      ...(token && token !== "cookie" ? { Authorization: `Bearer ${token}` } : {})
     },
     body: body ? (raw ? body : JSON.stringify(body)) : undefined,
     ...(token ? { cache: "no-store" } : {})
@@ -30,9 +35,15 @@ export async function apiRequest(path, { method = "GET", token, body, query, raw
   if (download && response.ok) return response.blob();
   const text = await response.text();
   let data;
-  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
 
   if (!response.ok) {
+    if (response.status === 401 && token === "cookie" && !path.startsWith("/auth/"))
+      window.dispatchEvent(new Event("session-expired"));
     const message = data?.error || "Falha na requisicao";
     throw Object.assign(new Error(message), { status: response.status });
   }

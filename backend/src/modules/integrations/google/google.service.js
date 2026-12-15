@@ -15,15 +15,11 @@ function isGoogleEnvConfigured() {
 }
 
 function getOAuthClient() {
-  return new google.auth.OAuth2(
-    env.googleClientId,
-    env.googleClientSecret,
-    env.googleRedirectUri
-  );
+  return new google.auth.OAuth2(env.googleClientId, env.googleClientSecret, env.googleRedirectUri);
 }
 
 function normalizeReturnTo(returnTo = "/admin?tab=integrations") {
-  if (typeof returnTo !== "string" || !returnTo.startsWith("/")) {
+  if (typeof returnTo !== "string" || !/^\/admin(?:\?|$)/.test(returnTo)) {
     return "/admin?tab=integrations";
   }
   return returnTo;
@@ -115,7 +111,7 @@ async function saveGoogleIntegration({ userId, googleEmail, tokens }) {
         tokenExpiryDate,
         tokenScope,
         tokenType,
-        env.googleCalendarId,
+        env.platform ? "primary" : env.googleCalendarId,
         userId
       ]
     );
@@ -137,15 +133,12 @@ async function saveGoogleIntegration({ userId, googleEmail, tokens }) {
         tokenExpiryDate,
         tokenScope,
         tokenType,
-        env.googleCalendarId
+        env.platform ? "primary" : env.googleCalendarId
       ]
     );
   } catch (error) {
     if (error?.code === "ER_NO_SUCH_TABLE") {
-      throw new AppError(
-        "Tabela google_integrations ausente. Execute a migracao SQL de integracoes.",
-        500
-      );
+      throw new AppError("Tabela google_integrations ausente. Execute a migracao SQL de integracoes.", 500);
     }
     throw error;
   }
@@ -170,8 +163,7 @@ export async function getGoogleIntegrationStatus(userId) {
     return {
       configured: false,
       connected: false,
-      message:
-        "Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET e GOOGLE_REDIRECT_URI para ativar."
+      message: "Configure GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET e GOOGLE_REDIRECT_URI para ativar."
     };
   }
 
@@ -236,6 +228,13 @@ export async function handleGoogleOAuthCallback({ code, state }) {
 
   try {
     const oauthClient = getOAuthClient();
+    if (env.platform) {
+      const [[actor]] = await db.execute(
+        "SELECT 1 FROM platform_accounts a JOIN user_roles r ON r.user_id=a.user_id WHERE a.user_id=? AND a.active=1 AND r.role='professional'",
+        [payload.userId]
+      );
+      if (!actor) throw new AppError("Perfil indisponível.", 403);
+    }
     const { tokens } = await oauthClient.getToken(code);
     oauthClient.setCredentials(tokens);
 
@@ -351,7 +350,9 @@ function getMeetLinkFromEvent(eventData) {
 }
 
 export async function createGoogleCalendarEventForAppointment(appointment) {
-  const integration = await getActiveAdminGoogleIntegration();
+  const integration = appointment.owner
+    ? await getGoogleIntegrationByUser(appointment.owner)
+    : await getActiveAdminGoogleIntegration();
   if (!integration) {
     return {
       status: "not_configured",
@@ -392,7 +393,7 @@ export async function createGoogleCalendarEventForAppointment(appointment) {
   };
 
   const response = await calendarApi.events.insert({
-    calendarId: integration.calendarId || env.googleCalendarId,
+    calendarId: env.platform ? "primary" : integration.calendarId || env.googleCalendarId,
     sendUpdates: "all",
     conferenceDataVersion: 1,
     requestBody: eventPayload

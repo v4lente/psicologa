@@ -10,11 +10,12 @@ import { ClinicalCasesPage } from "./features/clinical-documents/ClinicalCasesPa
 
 import { lazy, Suspense } from "react";
 
+const Platform = lazy(() => import("./features/platform/Platform"));
 const DesignGuide = import.meta.env.DEV ? lazy(() => import("./ui/DesignGuide")) : null;
 
 function ProtectedRoute({ children }) {
   const location = useLocation();
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, user, features } = useAuth();
   if (loading) {
     return (
       <div className="page-loader">
@@ -22,8 +23,27 @@ function ProtectedRoute({ children }) {
       </div>
     );
   }
+  if (location.pathname.startsWith("/paciente") && !features.portal) return <Navigate to="/" replace />;
   if (!isAuthenticated) {
-    return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
+    return (
+      <Navigate
+        to={location.pathname.startsWith("/paciente") ? "/paciente/login" : "/admin/login"}
+        replace
+        state={{ from: location.pathname }}
+      />
+    );
+  }
+  if (features.platform) {
+    const path = location.pathname,
+      roles = user.roles;
+    if (path.startsWith("/paciente") && !roles.includes("patient")) return <Navigate replace to="/admin" />;
+    if (roles.includes("patient") && !path.startsWith("/paciente"))
+      return <Navigate replace to="/paciente" />;
+    if (
+      (path.startsWith("/profissional") && !roles.includes("professional")) ||
+      (path.startsWith("/admin/") && !roles.includes("admin"))
+    )
+      return <Navigate replace to="/admin" />;
   }
   return children;
 }
@@ -58,6 +78,29 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      {["/paciente/login", "/paciente/ativar", "/conta/ativar"].map((path) => (
+        <Route key={path} path={path} element={<AdminLoginPage />} />
+      ))}
+      {[
+        "/paciente/*",
+        "/admin/equipe",
+        "/admin/modelos",
+        "/profissional/pacientes/*",
+        "/profissional/modelos",
+        "/conta"
+      ].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <ProtectedRoute>
+              <Suspense fallback={<Loading />}>
+                <Platform />
+              </Suspense>
+            </ProtectedRoute>
+          }
+        />
+      ))}
       <Route path="/admin/login" element={<AdminLoginPage />} />
       <Route
         path="/admin"
