@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { authMiddleware } from "../../shared/middlewares/authMiddleware.js";
 import {
+  bookingCalendar,
   create,
   listAdmin,
   listPublic,
@@ -13,6 +14,7 @@ const router = Router();
 
 router.get("/public/availabilities", listPublic);
 router.get("/public/slots", listSlots);
+router.get("/public/booking-calendar", bookingCalendar);
 
 router.get("/admin/availabilities", authMiddleware, listAdmin);
 router.post("/admin/availabilities", authMiddleware, create);

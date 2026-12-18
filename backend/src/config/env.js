@@ -93,5 +93,5 @@ export const env = {
   whatsappPhoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || "",
   whatsappAccessToken: process.env.WHATSAPP_ACCESS_TOKEN || "",
   whatsappDefaultCountryCode: process.env.WHATSAPP_DEFAULT_COUNTRY_CODE || "55",
-  autoMigrate: String(process.env.AUTO_MIGRATE || "true") === "true"
+  autoMigrate: process.env.AUTO_MIGRATE === "true"
 };

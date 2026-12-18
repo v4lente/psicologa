@@ -1,21 +1,6 @@
 import { env } from "../../config/env.js";
-import { db } from "../../config/db.js";
 import { AppError } from "../../shared/errors/AppError.js";
 
-export async function transaction(run) {
-  const conn = await db.getConnection();
-  try {
-    await conn.beginTransaction();
-    const result = await run(conn);
-    await conn.commit();
-    return result;
-  } catch (error) {
-    await conn.rollback();
-    throw error;
-  } finally {
-    conn.release();
-  }
-}
 export async function activeCase(conn, owner, id, lock = false) {
   const [[row]] = await conn.execute(
     `SELECT c.current_version AS version, v.revision, v.status, v.body, v.frozen_hash${env.platform ? ', c.patient_id' : ''}

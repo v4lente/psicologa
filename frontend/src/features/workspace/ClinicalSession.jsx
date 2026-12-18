@@ -1,25 +1,32 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { CalendarPlus, Check, FilePlus2, LockKeyhole, PanelRightClose, PanelRightOpen } from "lucide-react";
-import { EmptyState, Notice } from "../../ui/DesignSystem";
-import Editor from "../platform/Editor";
+import { EmptyState, Loading, Notice } from "../../ui/DesignSystem";
+import { api } from "../platform/shared";
+import RichEditor, { preloadRichEditor } from "../platform/RichEditor";
 import { AppointmentRow } from "./Agenda";
 import { EndDialog } from "./AppointmentDialogs";
 import { age, blankDoc, dateLabel, docText, ordered, root, timeLabel } from "./records";
-import { newProgress, ProgressEditor, storeProgress } from "./Progress";
+import { newProgress, ProgressEditor, ProgressFeedback } from "./Progress";
+import { useProgressDraft } from "./progressDraft";
+import { useDraftRegistration } from "./draftNavigation";
 import { workspaceApi } from "./remote";
 import { ActionLink, Avatar, Back, Button, MeetLink, Status, Switcher, Timer, elapsed, useWorkspace } from "./shared";
 import { Timeline } from "./Timeline";
 
-function useNotes(appointmentId, archived) {
-  const { data, save } = useWorkspace();
-  const [content, setContent] = useState(data.notes[appointmentId] || blankDoc);
-  const [status, setStatus] = useState(data.notes[appointmentId] ? "Salvo automaticamente" : "");
+function useNotes(appointmentId, archived, visible) {
+  const { save } = useWorkspace();
+  const [content, setContent] = useState(null);
+  const [status, setStatus] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [retry, setRetry] = useState(0);
   const draft = useRef(null);
   const timeout = useRef(null);
   const persist = useRef(null);
-  const revision = useRef(data.noteRevisions?.[appointmentId] || 0);
+  const revision = useRef(0);
+  const lastSaved = useRef(blankDoc);
   const outstanding = useRef(null);
+  const registration = useRef(null);
   persist.current = async () => {
     if (outstanding.current && !(await outstanding.current)) return false;
     if (!draft.current || archived) return true;
@@ -27,14 +34,24 @@ function useNotes(appointmentId, archived) {
     const saved = save({
       url: workspaceApi + "/appointments/" + appointmentId + "/notes",
       method: "PUT", body: { body: note, revision: revision.current },
+      throwOnError: true,
+      signal: AbortSignal.timeout(30000),
       update: (state, response) => ({
         ...state, notes: { ...state.notes, [appointmentId]: note },
         noteRevisions: { ...state.noteRevisions, [appointmentId]: response.revision }
       })
     }).then((result) => {
-      if (result?.revision) revision.current = result.revision;
+      if (result?.revision) {
+        revision.current = result.revision;
+        lastSaved.current = note;
+      }
       if (result && draft.current === note) draft.current = null;
       return Boolean(result);
+    }).catch((error) => {
+      setStatus(error.status === 401 ? "A sessão expirou. Entre em outra aba e salve as anotações."
+        : error.status === 409 ? "Conflito nas anotações. Confira a versão gravada em outra aba."
+        : "Falha ao salvar anotações. Verifique sua conexão.");
+      return false;
     });
     outstanding.current = saved;
     const ok = await saved;
@@ -45,7 +62,7 @@ function useNotes(appointmentId, archived) {
     clearTimeout(timeout.current);
     let ok = await persist.current();
     while (ok && draft.current && !archived) ok = await persist.current();
-    setStatus(ok ? "Salvo automaticamente" : "Falha ao salvar anotações");
+    if (ok) setStatus("Salvo automaticamente");
     return ok;
   }
   function change(next) {
@@ -55,19 +72,34 @@ function useNotes(appointmentId, archived) {
     clearTimeout(timeout.current);
     timeout.current = setTimeout(flush, 2000);
   }
-  useEffect(() => {
-    const saveOnLeave = () => persist.current();
-    const warnPending = (event) => {
-      if (draft.current) { event.preventDefault(); event.returnValue = ""; }
-    };
-    window.addEventListener("beforeunload", warnPending);
-    return () => {
+  registration.current = {
+    pending: () => Boolean(draft.current),
+    save: flush,
+    async discard() {
       clearTimeout(timeout.current);
-      window.removeEventListener("beforeunload", warnPending);
-      saveOnLeave();
-    };
-  }, [appointmentId]);
-  return { content, status, change, flush };
+      await outstanding.current;
+      draft.current = null;
+      setContent(lastSaved.current);
+      setStatus(revision.current ? "Salvo automaticamente" : "");
+    }
+  };
+  useDraftRegistration(registration);
+  useEffect(() => () => clearTimeout(timeout.current), [appointmentId]);
+  useEffect(() => {
+    if (!visible || content) return;
+    preloadRichEditor();
+    let active = true;
+    setLoadError("");
+    api(workspaceApi + "/appointments/" + appointmentId + "/notes").then((result) => {
+      if (!active) return;
+      revision.current = result.revision || 0;
+      lastSaved.current = result.body || blankDoc;
+      setContent(lastSaved.current);
+      if (result.body) setStatus("Salvo automaticamente");
+    }, (error) => { if (active) setLoadError(error.message); });
+    return () => { active = false; };
+  }, [appointmentId, visible, retry, content]);
+  return { content, status, change, flush, loadError, reload: () => setRetry((value) => value + 1) };
 }
 
 function Context({ patient, appointment, edit }) {
@@ -119,26 +151,21 @@ function Context({ patient, appointment, edit }) {
 }
 
 function SessionEditor({ patient, appointment }) {
-  const { data, save, author, error, busy } = useWorkspace();
+  const { data, author, error, busy } = useWorkspace();
   const [mobileTab, setMobileTab] = useState("write");
   const [editorTab, setEditorTab] = useState(appointment.status === "completed" ? "progress" : "notes");
   const [context, setContext] = useState(true);
   const [closing, setClosing] = useState(false);
-  const { state } = useLocation();
-  const [record, setRecord] = useState(() => data.progress.find((item) => item.appointmentId === appointment.id) ||
+  const { pathname, search, state } = useLocation();
+  const [initial] = useState(() => data.progress.find((item) => item.appointmentId === appointment.id) ||
     newProgress({ patientId: patient.id, appointment, author }));
-  const existing = data.progress.find((item) => item.appointmentId === appointment.id);
-  const displayed = existing?.finalized ? existing : record;
+  const draft = useProgressDraft(initial);
+  const displayed = draft.record;
   const active = appointment.status === "inSession";
   const editable = !patient.archived;
-  const notes = useNotes(appointment.id, !editable || !active);
+  const notes = useNotes(appointment.id, !editable || !active, editorTab === "notes");
   const sessionNumber = ordered(data.appointments.filter((item) => item.patientId === patient.id &&
     ["completed", "inSession"].includes(item.status))).findIndex(({ id }) => id === appointment.id) + 1;
-  async function saveEvolution(finalized) {
-    const saved = await storeProgress(save, displayed, finalized);
-    if (saved?.revision) setRecord((current) => ({ ...current, revision: saved.revision }));
-    return saved;
-  }
   function copy(text) {
     if (!text.trim() || displayed.finalized) return;
     if (displayed.templateId === "free") {
@@ -146,13 +173,13 @@ function SessionEditor({ patient, appointment }) {
         type: "paragraph", content: [{ type: "text", text: line }]
       }));
       const content = [...(displayed.rich?.content || []), ...paragraphs];
-      setRecord({ ...displayed, rich: { type: "doc", content } });
+      draft.change({ ...displayed, rich: { type: "doc", content } });
     } else {
       const field = displayed.fields.findIndex(({ label }) => label === "Observações clínicas");
       const fields = displayed.fields.map((item, index) => index === Math.max(0, field)
         ? { ...item, text: [item.text, text].filter(Boolean).join("\n") }
         : item);
-      setRecord({ ...displayed, fields });
+      draft.change({ ...displayed, fields });
     }
     setEditorTab("progress");
   }
@@ -173,7 +200,7 @@ function SessionEditor({ patient, appointment }) {
         </div>
         <div className="actions">
           {appointment.mode === "Online" && active && <MeetLink appointment={appointment} />}
-          <ActionLink to={root + "/pacientes/" + patient.id}>Ficha completa</ActionLink>
+          <ActionLink to={root + "/pacientes/" + patient.id} state={{ returnTo: pathname + search }}>Ficha completa</ActionLink>
         </div>
         {appointment.endedAt && <small>{timeLabel(appointment.startedAt)} às {timeLabel(appointment.endedAt)} · {elapsed(appointment.startedAt, appointment.endedAt)}</small>}
       </header>
@@ -201,17 +228,19 @@ function SessionEditor({ patient, appointment }) {
             <>
               <h2>Anotações privadas</h2>
               <p className="v4-private-label"><LockKeyhole aria-hidden="true" />Restritas ao profissional responsável</p>
-              <Editor compact label="Anotações privadas" content={notes.content} onChange={notes.change}
-                readOnly={!active || !editable} onCopySelection={displayed.finalized ? undefined : copy} />
-              {active && editable && (
+              {notes.loadError ? <div className="stack"><Notice>{notes.loadError}</Notice><Button onClick={notes.reload}>Recarregar anotações</Button></div> :
+                notes.content ? <RichEditor compact label="Anotações privadas" content={notes.content} onChange={notes.change}
+                  readOnly={!active || !editable} onCopySelection={displayed.finalized ? undefined : copy} /> : <Loading />}
+              {active && editable && notes.content && (
                 <div className="spread">
                   <span className="v4-save-line" aria-live="polite">{notes.status === "Salvo automaticamente" && <Check aria-hidden="true" />}{notes.status}</span>
                   <Button onClick={notes.flush}>Salvar anotações</Button>
                 </div>
               )}
+              {draft.failure && <ProgressFeedback draft={draft} />}
             </>
           ) : (
-            <ProgressEditor record={displayed} change={setRecord} archived={!editable} saveRecord={saveEvolution} />
+            <ProgressEditor draft={draft} archived={!editable} />
           )}
           <Notice>{error}</Notice>
         </section>
@@ -221,10 +250,10 @@ function SessionEditor({ patient, appointment }) {
       </div>
       {closing && <EndDialog appointment={appointment} notes={notes.content} flush={async () => {
         if (!(await notes.flush())) return false;
-        if (!displayed.finalized && (displayed.fields.some(({ text }) => text.trim()) || displayed.rich)) {
-          return saveEvolution(false);
-        }
-        return true;
+        if (await draft.registration.current.save()) return true;
+        setClosing(false);
+        setEditorTab("progress");
+        return false;
       }} close={() => setClosing(false)} />}
     </div>
   );

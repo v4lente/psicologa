@@ -1,7 +1,14 @@
-import { NotebookPen, Plus, Check } from "lucide-react";
+import { NotebookPen } from "lucide-react";
 import { DataTable, DateField, EmptyState, Notice, RowActions } from "../ui/DesignSystem";
 import { useEffect, useRef, useState } from "react";
 import { adminApi } from "../api/adminApi";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+import timezone from "dayjs/plugin/timezone";
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+const editorialZone = "America/Sao_Paulo";
 
 const initialForm = {
   title: "",
@@ -13,9 +20,7 @@ const initialForm = {
 
 const formatDateTimeLocal = (value) => {
   if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return dayjs(value).tz(editorialZone).format("YYYY-MM-DDTHH:mm");
 };
 
 export function AdminContentManager({ token }) {
@@ -25,6 +30,7 @@ export function AdminContentManager({ token }) {
   const firstField = useRef(null);
   const [form, setForm] = useState(initialForm);
   const [editingId, setEditingId] = useState(null);
+  const [publication, setPublication] = useState(null);
   const [error, setError] = useState("");
 
   async function load() {
@@ -45,13 +51,24 @@ export function AdminContentManager({ token }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const action = event.nativeEvent.submitter?.value;
+    const { publishedAt, ...payload } = form;
+    if (action === "schedule") {
+      const instant = publishedAt && dayjs.tz(publishedAt, editorialZone);
+      if (!instant || !instant.isValid() || instant.valueOf() <= Date.now()) {
+        setError("Escolha uma data e hora futuras no horário de Brasília.");
+        return;
+      }
+      payload.publishedAt = instant.toISOString();
+    }
+    if (action === "draft") {
+      if (publication && !window.confirm("Retirar este conteúdo e voltar para rascunho?")) return;
+      payload.publishedAt = null;
+    }
+    if (action === "publish") payload.publishNow = true;
     setSaving(true);
     setError("");
     try {
-      const payload = {
-        ...form,
-        publishedAt: form.publishedAt ? new Date(form.publishedAt).toISOString() : null
-      };
       if (editingId) {
         await adminApi.updateContent(token, editingId, payload);
       } else {
@@ -59,9 +76,10 @@ export function AdminContentManager({ token }) {
       }
       setForm(initialForm);
       setEditingId(null);
+      setPublication(null);
       await load();
     } catch (submitError) {
-      setError(submitError.message);
+      setError(submitError.details?.[0]?.message || submitError.message);
     } finally {
       setSaving(false);
     }
@@ -70,6 +88,7 @@ export function AdminContentManager({ token }) {
   function handleEdit(item) {
     firstField.current.focus();
     setEditingId(item.id);
+    setPublication(item.publishedAt);
     setForm({
       title: item.title,
       excerpt: item.excerpt,
@@ -98,6 +117,8 @@ export function AdminContentManager({ token }) {
           <input
             ref={firstField}
             type="text"
+            minLength={5}
+            maxLength={180}
             value={form.title}
             onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
             required
@@ -107,6 +128,8 @@ export function AdminContentManager({ token }) {
           Resumo
           <input
             type="text"
+            minLength={10}
+            maxLength={320}
             value={form.excerpt}
             onChange={(event) => setForm((prev) => ({ ...prev, excerpt: event.target.value }))}
             required
@@ -116,6 +139,7 @@ export function AdminContentManager({ token }) {
           Conteúdo completo
           <textarea
             rows={6}
+            minLength={30}
             value={form.body}
             onChange={(event) => setForm((prev) => ({ ...prev, body: event.target.value }))}
             required
@@ -123,7 +147,7 @@ export function AdminContentManager({ token }) {
         </label>
         <div className="admin-form publication">
           <DateField
-            label="Data de publicação (opcional)"
+            label="Data e hora de publicação (Brasília)"
             type="datetime-local"
             value={form.publishedAt}
             onChange={(event) => setForm((prev) => ({ ...prev, publishedAt: event.target.value }))}
@@ -136,16 +160,19 @@ export function AdminContentManager({ token }) {
             />
             Destacar
           </label>
-          <button className="btn btn-primary" type="submit" disabled={saving}>
-            {editingId ? <Check /> : <Plus />}{" "}
-            {saving ? "Salvando…" : editingId ? "Salvar" : form.publishedAt ? "Publicar" : "Salvar rascunho"}
-          </button>
+        </div>
+        <div className="actions">
+          <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? "Salvando…" : publication ? "Salvar alterações" : "Salvar rascunho"}</button>
+          {(!publication || Date.parse(publication) > Date.now()) && <button className="btn btn-ghost" type="submit" value="publish" disabled={saving}>Publicar agora</button>}
+          <button className="btn btn-ghost" type="submit" value="schedule" disabled={saving}>Agendar publicação</button>
+          {publication && <button className="btn btn-ghost" type="submit" value="draft" disabled={saving}>Retirar publicação</button>}
           {editingId ? (
             <button
               className="btn btn-ghost"
               type="button"
               onClick={() => {
                 setEditingId(null);
+                setPublication(null);
                 setForm(initialForm);
               }}
             >
@@ -157,7 +184,7 @@ export function AdminContentManager({ token }) {
       <Notice>{error}</Notice>
       <DataTable
         label="Conteúdos"
-        columns={["Título", "Publicado em", "Destaque", "Ações"]}
+        columns={["Título", "Publicação", "Destaque", "Ações"]}
         loading={loading}
         empty={
           !items.length &&
@@ -171,11 +198,12 @@ export function AdminContentManager({ token }) {
         {items.map((item) => (
           <tr key={item.id}>
             <td data-label="Título">{item.title}</td>
-            <td data-label="Publicado em">
+            <td data-label="Publicação">
               {item.publishedAt
-                ? new Date(item.publishedAt).toLocaleString("pt-BR", {
+                ? (Date.parse(item.publishedAt) > Date.now() ? "Agendado para " : "Publicado em ") + new Date(item.publishedAt).toLocaleString("pt-BR", {
                     dateStyle: "short",
-                    timeStyle: "short"
+                    timeStyle: "short",
+                    timeZone: editorialZone
                   })
                 : "Rascunho"}
             </td>

@@ -4,7 +4,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
 import { TextStyleKit } from "@tiptap/extension-text-style";
 import TextAlign from "@tiptap/extension-text-align";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fileAsData } from "./shared";
 import "./platform.css";
 
@@ -71,6 +71,7 @@ const extensions = [
 export default function Editor({ content, onChange, fields, label, compact = false, readOnly = false, onCopySelection }) {
   const picker = useRef(),
     [error, fail] = useState("");
+  const currentContent = useRef(content);
   const editor = useEditor({
     extensions: fields ? [...extensions, Variable, Image, Break] : extensions,
     content,
@@ -85,9 +86,18 @@ export default function Editor({ content, onChange, fields, label, compact = fal
       transformPastedHTML: (html) =>
         html.replace(/<[^>]+>/g, (t) => (t.startsWith("</p") || t.startsWith("<br") ? "<br>" : ""))
     },
-    onUpdate: ({ editor }) => onChange?.(editor.getJSON()),
+    onUpdate: ({ editor }) => {
+      const next = editor.getJSON();
+      currentContent.current = next;
+      onChange?.(next);
+    },
     shouldRerenderOnTransaction: true
   });
+  useEffect(() => {
+    if (!editor || currentContent.current === content) return;
+    editor.commands.setContent(content, { emitUpdate: false });
+    currentContent.current = content;
+  }, [editor, content]);
   if (!editor) return null;
   if (readOnly) return <div className="clinic-editor"><EditorContent editor={editor} /></div>;
   const chain = () => editor.chain().focus();

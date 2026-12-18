@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   CalendarDays, ChevronRight, FilePenLine, FileText, MessageSquare,
   Paperclip, Phone, Search, Star, Target, TriangleAlert
 } from "lucide-react";
 import { EmptyState } from "../../ui/DesignSystem";
-import { dateLabel, docText, isPending, ordered, root, today } from "./records";
-import { Button, CalendarGrid, DateNavigation, SectionHeading, statusInfo, Switcher, useWorkspace } from "./shared";
+import { dateLabel, docText, isPending, isoDay, ordered, root, today } from "./records";
+import { Button, CalendarGrid, DateNavigation, dateWindow, SectionHeading, statusInfo, Switcher, useWorkspace } from "./shared";
+import { useRequest } from "../platform/shared";
+import { workspaceApi } from "./remote";
 
 const styles = {
   progress: ["Evolução finalizada", FilePenLine, "green"],
@@ -67,13 +69,15 @@ function EventIcon({ type }) {
   return <span className="v4-tile-icon" data-tone={tone} title={label}><Icon aria-hidden="true" /></span>;
 }
 
-function EventRow({ event, compact = false }) {
+function EventRow({ event, compact = false, records }) {
   const { open } = useWorkspace();
+  const { pathname, search } = useLocation();
+  const returnTo = pathname + search;
   const [label] = styles[event.type];
   const supporting = event.group === "appointment" ? event.mode + " · " + event.minutes + " min" : label;
   const contents = <><span><strong>{event.title}</strong><small>{supporting}</small></span><ChevronRight aria-hidden="true" /></>;
   function detail() {
-    if (event.group === "progress") open("viewProgress", { record: event.payload });
+    if (event.group === "progress") open("viewProgress", { record: event.payload, records });
     if (["document", "attachment"].includes(event.group)) open("viewDocument", { document: event.payload });
     if (event.group === "appointment") open("visit", { item: event });
     if (event.group === "other") open("viewEvent", { event, label });
@@ -84,16 +88,16 @@ function EventRow({ event, compact = false }) {
       <div className="v4-event-body">
         <small>{dateLabel(event.date)} · {label}</small>
         {event.session || ["completed", "inSession"].includes(event.status) ? (
-          <Link className="v4-event-link" to={root + "/atendimento/" + (event.session || event.id)}>{contents}</Link>
+          <Link className="v4-event-link" state={{ returnTo }} to={root + "/atendimento/" + (event.session || event.id)}>{contents}</Link>
         ) : <button type="button" className="v4-event-link" onClick={detail}>{contents}</button>}
         {event.childEvents?.map((child) => child.session ? (
-          <Link className="v4-event-child" to={root + "/atendimento/" + child.session} key={child.id}>
+          <Link className="v4-event-child" state={{ returnTo }} to={root + "/atendimento/" + child.session} key={child.id}>
             <EventIcon type={child.type} /><span>{styles[child.type][0]}</span><ChevronRight aria-hidden="true" />
           </Link>
         ) : (
           <button className="v4-event-child" type="button" key={child.id} onClick={() =>
             open(child.group === "progress" ? "viewProgress" : "viewDocument",
-              child.group === "progress" ? { record: child.payload } : { document: child.payload })
+              child.group === "progress" ? { record: child.payload, records } : { document: child.payload })
           }>
             <EventIcon type={child.type} />
             <span>{styles[child.type][0]}{compact ? "" : " · " + child.title}</span>
@@ -112,14 +116,31 @@ const filters = [
 const normalize = (text) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export function Timeline({ patient, compact = false, current }) {
-  const { data, open } = useWorkspace();
-  const [date, setDate] = useState(today);
-  const [selected, setSelected] = useState("");
-  const [filter, setFilter] = useState("all");
-  const [query, setQuery] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const events = patientEvents(data, patient.id);
+  const { data, open, mutation } = useWorkspace();
+  const [params, setParams] = useSearchParams();
+  const [local, setLocal] = useState({});
+  const dateParam = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "") && isoDay(value) === value ? value : "";
+  const get = (name) => (compact ? local[name] : params.get(name)) || "";
+  const change = (name, value) => {
+    if (compact) setLocal((previous) => ({ ...previous, [name]: value }));
+    else setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      if (value) next.set(name, value);
+      else next.delete(name);
+      return next;
+    }, { replace: true });
+  };
+  const date = dateParam(get("data")) || today();
+  const selected = dateParam(get("dia"));
+  const filter = get("tipo") || "all";
+  const query = get("busca");
+  const from = dateParam(get("de"));
+  const to = dateParam(get("ate"));
+  const [start, end] = dateWindow(from || to || date, "month");
+  const range = new URLSearchParams({ from: from || isoDay(start), to: to || isoDay(end) });
+  const timeline = useRequest(compact ? null : workspaceApi + "/patients/" + patient.id + "/timeline?" + range, mutation);
+  const source = compact ? data : timeline.data;
+  const events = source ? patientEvents(source, patient.id) : [];
   const flat = events.flatMap((event) => [event, ...(event.childEvents || [])]);
   const matches = (event) => (!selected || event.date === selected) && (!from || event.date >= from) &&
     (!to || event.date <= to) && (filter === "all" || event.group === filter) &&
@@ -135,10 +156,15 @@ export function Timeline({ patient, compact = false, current }) {
     <div className="stack v4-timeline">
       {!compact && (
         <section className="panel stack" aria-label="Calendário clínico">
-          <DateNavigation date={date} view="month" onChange={setDate} />
+          <DateNavigation date={date} view="month" onChange={(day) => change("data", day)} />
           <CalendarGrid date={date} view="month" selected={selected} choose={(day) => {
-            setDate(day);
-            setSelected(selected === day ? "" : day);
+            setParams((previous) => {
+              const next = new URLSearchParams(previous);
+              next.set("data", day);
+              if (selected === day) next.delete("dia");
+              else next.set("dia", day);
+              return next;
+            }, { replace: true });
           }} marks={(day) => {
             const daily = flat.filter((event) => event.date === day);
             const types = [...new Set(daily.map(({ type }) => type))];
@@ -153,7 +179,7 @@ export function Timeline({ patient, compact = false, current }) {
             };
           }} />
           {selected && (
-            <div className="spread"><p>Registros de {dateLabel(selected)}</p><Button onClick={() => setSelected("")}>Limpar dia selecionado</Button></div>
+            <div className="spread"><p>Registros de {dateLabel(selected)}</p><Button onClick={() => change("dia", "")}>Limpar dia selecionado</Button></div>
           )}
         </section>
       )}
@@ -162,31 +188,32 @@ export function Timeline({ patient, compact = false, current }) {
           {!compact && !patient.archived && <Button onClick={() => open("milestone", { patient })}><Star aria-hidden="true" />Novo marco ou contato</Button>}
         </SectionHeading>
         {compact ? (
-          <label>Tipo de registro<select value={filter} onChange={(event) => setFilter(event.target.value)}>
+          <label>Tipo de registro<select value={filter} onChange={(event) => change("tipo", event.target.value)}>
             {filters.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
           </select></label>
-        ) : <Switcher label="Tipo de registro" value={filter} onChange={setFilter} items={filters} />}
+        ) : <Switcher label="Tipo de registro" value={filter} onChange={(value) => change("tipo", value)} items={filters} />}
         <label>Buscar registros
-          <span className="v4-search"><Search aria-hidden="true" /><input type="search" placeholder="Buscar no histórico" value={query} onChange={(event) => setQuery(event.target.value)} /></span>
+          <span className="v4-search"><Search aria-hidden="true" /><input type="search" placeholder="Buscar no histórico" value={query} onChange={(event) => change("busca", event.target.value)} /></span>
         </label>
         <details className="v4-details">
           <summary>Filtrar por período</summary>
           <div className="v4-form-grid">
-            <label>De<input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
-            <label>Até<input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
+            <label>De<input type="date" value={from} max={to || undefined} onChange={(event) => change("de", event.target.value)} /></label>
+            <label>Até<input type="date" value={to} min={from || undefined} onChange={(event) => change("ate", event.target.value)} /></label>
           </div>
         </details>
-        {filtered.length ? (
+        {!compact && timeline.feedback}
+        {source && (filtered.length ? (
           <div className="v4-events">
             {filtered.map((event, index) => (
               <div key={event.id}>
                 {filtered[index - 1]?.date.slice(0, 7) !== event.date.slice(0, 7) &&
                   <h3 className="v4-event-month">{dateLabel(event.date, { month: "long", year: "numeric" })}</h3>}
-                <EventRow event={event} compact={compact} />
+                <EventRow event={event} compact={compact} records={source.progress} />
               </div>
             ))}
           </div>
-        ) : <EmptyState title="Nenhum registro corresponde aos filtros." />}
+        ) : <EmptyState title="Nenhum registro corresponde aos filtros." />)}
       </section>
     </div>
   );

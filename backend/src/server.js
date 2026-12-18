@@ -1,5 +1,6 @@
 import { app } from "./app.js";
 import { runAutoMigrations } from "./bootstrap/autoMigrate.js";
+import { ensureBookingSchema } from "./bootstrap/bookingSchema.js";
 import { markBootstrapAttempt, markBootstrapError, markBootstrapReady } from "./bootstrap/runtimeState.js";
 import { db, pingDatabase } from "./config/db.js";
 import { env } from "./config/env.js";
@@ -19,6 +20,7 @@ async function bootstrapDependencies() {
       );
       if (Boolean(platform.length) !== env.platform)
         throw Error("Confira PLATFORM_V3 e a migração do banco antes de ativar a API.");
+      await ensureBookingSchema(db, { platform: env.platform, verifyOnly: true });
       if (env.platform) {
         await db.query("SELECT owner_id,patient_id FROM appointments LIMIT 0");
         await db.query("SELECT template_id,template_version FROM clinical_report_versions LIMIT 0");

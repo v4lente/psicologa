@@ -9,6 +9,7 @@ import { env } from "./config/env.js";
 import { router } from "./routes/index.js";
 import { getRuntimeState } from "./bootstrap/runtimeState.js";
 import { errorHandler } from "./shared/middlewares/errorHandler.js";
+import { serveSite } from "./web/site.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -62,20 +63,12 @@ app.use(
   router
 );
 
-app.use("/api/*", (req, res) => {
+app.use("/api", (req, res) => {
   res.status(404).json({ error: "Rota de API nao encontrada" });
 });
 
 if (hasFrontendBuild) {
-  app.get(["/para-psicologos", "/paciente*", "/profissional*", "/conta*", "/admin*"], (req, res, next) => {
-    res.set("X-Robots-Tag", "noindex, nofollow");
-    next();
-  });
-  app.use(express.static(frontendDistPath));
-
-  app.get("*", (req, res) => {
-    res.sendFile(path.join(frontendDistPath, "index.html"));
-  });
+  serveSite(app, frontendDistPath, express.static(frontendDistPath, { index: false }));
 }
 
 app.use(errorHandler);

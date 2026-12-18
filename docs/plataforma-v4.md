@@ -1,5 +1,7 @@
 # V4 — Área de trabalho do psicólogo e prontuário digital
 
+As seções 1 a 8 registram a proposta que orientou o protótipo. A seção [Ativação da área de trabalho clínica](#9-ativação-da-área-de-trabalho-clínica) descreve a operação atual. A [execução da auditoria](auditoria-2026-12-17/execucao.md) registra as mudanças e verificações mais recentes.
+
 ## 1. Jornada de atendimento
 
 A experiência será organizada de acordo com a rotina diária do psicólogo.
@@ -454,9 +456,11 @@ Manteremos a identidade visual da V2, com tons de ameixa, rosa e verde, tipograf
 A área clínica usa a instalação da V3 e a mesma chave em `CLINICAL_ENCRYPTION_KEY`. Com a área clínica ativa, **Meu dia** em `/profissional/area` abre a agenda individual da conta conectada. Os endereços anteriores da área profissional redirecionam para o fluxo disponível para a conta.
 
 1. Preserve um backup recuperável da V3 e a chave clínica da instalação. Aplique a atualização em uma janela sem gravações na agenda.
-2. A partir de `backend/`, execute `npm run migrate:workspace` com as credenciais de migração. A migração cria as tabelas clínicas e acrescenta modalidade e vínculo de retorno à tabela de consultas. Ela pode ser reexecutada. As consultas, os pacientes e os laudos anteriores são lidos das tabelas existentes.
+2. A partir de `backend/`, execute `npm run migrate` para preparar a agenda e `npm run migrate:workspace` para preparar as tabelas clínicas. Use as credenciais de migração. As rotinas aceitam reexecução e leem as consultas, os pacientes e os laudos anteriores das tabelas existentes.
 3. Configure `CLINICAL_WORKSPACE_ENABLED=true` com `PLATFORM_V3=true`. Publique a compilação do frontend e reinicie o backend. Em `/api/health`, verifique `bootstrap.ready` e confirme que `features.workspace` aparece como `true` em `/api/auth/session`.
 4. Entre com a conta de psicólogo. Use **Modelos de evolução** para templates do prontuário. Os modelos e a assinatura de laudos permanecem disponíveis pelo módulo de documentos da V3, com as respectivas variáveis de ativação.
+
+Na evolução clínica, use **Salvar rascunho** para continuar a edição depois. Se tentar sair com alterações pendentes, o diálogo oferece salvar e sair, continuar editando ou confirmar o descarte. Em caso de conflito, consulte a revisão gravada antes de reconciliar o texto. Se a sessão expirar, entre novamente em outra aba e retorne à edição para salvar. Alterações locais ficam na memória da aba. Registros finalizados recebem correções por adendo.
 
 Para interromper o uso da área clínica, encerre os atendimentos ativos antes de desativar `CLINICAL_WORKSPACE_ENABLED`. Os registros da V4 ficam no banco e voltam a aparecer ao reativar a área clínica.
 

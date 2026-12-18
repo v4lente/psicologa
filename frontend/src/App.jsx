@@ -1,17 +1,19 @@
 import { Loading } from "./ui/DesignSystem";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
-import { AdminDashboardPage } from "./pages/AdminDashboardPage";
-import { AdminLoginPage } from "./pages/AdminLoginPage";
 import { HomePage } from "./pages/HomePage";
+import { ContentPage } from "./pages/ContentPage";
+import { NotFoundPage } from "./pages/NotFoundPage";
 
-import { ClinicalCasesPage } from "./features/clinical-documents/ClinicalCasesPage";
-import { canOpenWorkspace, reportEditorPath, workspacePath } from "./features/workspace/navigation";
+import { canOpenWorkspace, reportEditorPath, routeInfo, workspacePath } from "./features/workspace/navigation";
 
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 const Platform = lazy(() => import("./features/platform/Platform"));
 const ClinicalWorkspace = lazy(() => import("./features/workspace/ClinicalWorkspace"));
+const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage").then((module) => ({ default: module.AdminDashboardPage })));
+const AdminLoginPage = lazy(() => import("./pages/AdminLoginPage").then((module) => ({ default: module.AdminLoginPage })));
+const ClinicalCasesPage = lazy(() => import("./features/clinical-documents/ClinicalCasesPage").then((module) => ({ default: module.ClinicalCasesPage })));
 const DesignGuide = import.meta.env.DEV ? lazy(() => import("./ui/DesignGuide")) : null;
 
 function ProtectedRoute({ children }) {
@@ -75,8 +77,15 @@ function ProfessionalReports() {
 }
 
 export default function App() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    const title = pathname === "/" ? "Psicóloga" : routeInfo(pathname).title;
+    if (!pathname.startsWith("/conteudos/")) document.title = pathname === "/" ? `Thais Coletto | ${title}` : `${title} | Thais Coletto`;
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    else window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname, hash]);
   return (
-    <Routes>
+    <Suspense fallback={<Loading />}><Routes>
       {DesignGuide && (
         <Route
           path="/design-system"
@@ -88,6 +97,7 @@ export default function App() {
         />
       )}
       <Route path="/" element={<HomePage />} />
+      <Route path="/conteudos/:slug" element={<ContentPage />} />
       <Route
         path={workspacePath + "/*"}
         element={
@@ -114,10 +124,14 @@ export default function App() {
         <Route key={path} path={path} element={<AdminLoginPage />} />
       ))}
       {[
-        "/paciente/*",
+        "/paciente",
+        "/paciente/consultas",
+        "/paciente/laudos",
+        "/paciente/perfil",
         "/admin/equipe",
         "/admin/modelos",
-        "/profissional/pacientes/*",
+        "/profissional/pacientes",
+        "/profissional/pacientes/:patientId",
         "/profissional/modelos",
         "/conta"
       ].map((path) => (
@@ -142,7 +156,8 @@ export default function App() {
           </ProtectedRoute>
         }
       />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      <Route path="/paciente/*" element={<NotFoundPage back="/paciente" label="Voltar ao portal" />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes></Suspense>
   );
 }

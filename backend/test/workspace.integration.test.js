@@ -10,7 +10,7 @@ test("V4 — prontuário persistente, revisões, agenda, documentos e isolamento
   assert.match(process.env.DB_NAME || "", /^v3_test_workspace_\w+$/);
   const { fixture, cookie } = await import("../test-support/platform-fixture.js");
   const { migrateWorkspace } = await import("../src/scripts/migrate-workspace.js");
-  const { db, rows, one, env, localDay } = await import("../src/modules/platform/common.js");
+  const { db, rows, one, env, localDay, seal } = await import("../src/modules/platform/common.js");
   assert.ok(env.workspace && env.portal && !env.whatsappEnabled && !env.googleClientId);
   t.after(() => db.end());
   const ownerId = await fixture();
@@ -96,6 +96,41 @@ test("V4 — prontuário persistente, revisões, agenda, documentos e isolamento
   assert.match(JSON.stringify(reopened.notes), new RegExp(privateText));
   assert.equal(reopened.appointments.find((item) => item.id === visit).patientId, patient);
   assert.ok(Math.abs(reopened.appointments.find((item) => item.id === visit).startedAt - Date.now()) < 60_000);
+  const dayPath = ws + "/day";
+  const started = performance.now();
+  const initialDay = await request(owner, dayPath);
+  const initialMs = Math.round(performance.now() - started);
+  assert.ok(initialDay.appointments.some((item) => item.id === previous), "Uma pendência antiga continua visível");
+  assert.ok(initialDay.appointments.some((item) => item.id === visit && item.status === "inSession"));
+  assert.ok(initialDay.patients.every((item) => Object.keys(item).every((key) => ["id", "name", "social", "archived"].includes(key))));
+  assert.ok(initialDay.appointments.every((item) => !("email" in item)));
+  const sample = Array.from({ length: 120 }, (_, index) => {
+    const date = new Date(Date.UTC(2020, 0, index + 1)).toISOString().slice(0, 10);
+    return ["Histórico fictício", "historico@example.test", "", date, "08:00", "08:50", "completed", ownerId, patient];
+  });
+  await db.query("INSERT INTO appointments(patient_name,email,phone,date,start_time,end_time,status,owner_id,patient_id) VALUES ?", [sample]);
+  const historicalVisits = await rows("SELECT id,DATE_FORMAT(date,'%Y-%m-%d') AS date FROM appointments WHERE owner_id=? AND patient_id=? AND date<'2021-01-01'", [ownerId, patient]);
+  const historicalValues = historicalVisits.flatMap(({ id: appointment, date }) => {
+    const id = randomUUID();
+    const body = seal({ template: "Histórico", fields: [], author: "Profissional fictícia" }, `v4:progress:${ownerId}:${id}`);
+    const instant = date + " 12:00:00";
+    return [id, ownerId, patient, appointment, date, body, 1, instant, instant];
+  });
+  const placeholders = historicalVisits.map(() => "(?,?,?,?,?,?,?,?,?)").join(",");
+  await rows(`INSERT INTO clinical_progress(id,owner_id,patient_id,appointment_id,effective_date,body,revision,created_at,finalized_at)
+    VALUES ${placeholders}`, historicalValues);
+  const expandedStart = performance.now();
+  const expandedDay = await request(owner, dayPath);
+  const expandedMs = Math.round(performance.now() - expandedStart);
+  assert.deepEqual(expandedDay, initialDay);
+  t.diagnostic(`Meu dia: ${Buffer.byteLength(JSON.stringify(initialDay))} bytes, ${initialMs}/${expandedMs} ms, antes/depois de 120 visitas concluídas.`);
+  const agenda = await request(owner, ws + "/agenda?from=" + today + "&to=" + today);
+  assert.ok(agenda.appointments.every(({ date }) => date === today));
+  await request(administrative.session, dayPath, null, 403);
+  await request(portal.session, dayPath, null, 403);
+  assert.deepEqual((await request(other.session, dayPath)).appointments, []);
+  const pageOfPatients = await request(owner, ws + "/patients?q=Paciente&limit=1");
+  assert.equal(pageOfPatients.items[0].id, patient);
   assert.deepEqual((await request(owner, ws)).notes, {});
   assert.deepEqual((await request(other.session, ws + "?patient=" + patient)).notes, {});
   const noteRow = await one("SELECT body FROM session_notes WHERE appointment_id=?", [visit]);

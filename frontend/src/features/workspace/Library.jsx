@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { EmptyState, Notice } from "../../ui/DesignSystem";
-import Editor from "../platform/Editor";
+import RichEditor from "../platform/RichEditor";
 import { blankDoc, builtInTemplates, dateLabel, id, ordered } from "./records";
 import { workspaceApi } from "./remote";
 import { ModelNavigation } from "./ModelNavigation";
@@ -63,7 +63,7 @@ export function Templates() {
           }}>
             <label>Nome do modelo<input name="name" maxLength={80} required /></label>
             <label>Campos, um por linha<textarea name="fields" rows={5} maxLength={500} required /></label>
-            <div className="stack"><strong>Instruções do modelo</strong><Editor compact content={instructions} onChange={setInstructions} label="Instruções do modelo" /></div>
+            <div className="stack"><strong>Instruções do modelo</strong><RichEditor compact content={instructions} onChange={setInstructions} label="Instruções do modelo" /></div>
             <div><Button primary type="submit" disabled={busy}>Salvar modelo</Button></div>
           </form>
         </Dialog>

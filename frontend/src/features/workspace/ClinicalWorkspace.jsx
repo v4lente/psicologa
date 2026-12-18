@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { EmptyState, Loading, Notice } from "../../ui/DesignSystem";
@@ -12,7 +12,8 @@ import { canOpenWorkspace } from "./navigation";
 import { useRemoteWorkspace, workspaceApi } from "./remote";
 import { PatientList, PatientProfile } from "./Patients";
 import { ActionLink, Button, WorkspaceContext, Dialog, useWorkspace } from "./shared";
-import { ProfessionalLayout, workspaceLinks } from "./ProfessionalLayout";
+import { ProfessionalLayout } from "./ProfessionalLayout";
+import { DraftNavigationProvider } from "./draftNavigation";
 
 function AttendanceStatus({ item, status, close }) {
   const { changeAppointment, error, busy } = useWorkspace();
@@ -73,8 +74,8 @@ function SettingsPage({ admin, features }) {
 
 function Workspace({ user, features }) {
   const admin = user.roles.includes("admin");
-  const { pathname } = useLocation();
-  const { data, save, error, busy, loadError, refresh } = useRemoteWorkspace(pathname);
+  const { pathname, search } = useLocation();
+  const { data, save, error, busy, loadError, refresh, mutation } = useRemoteWorkspace(pathname, search);
   const [modal, setModal] = useState(null);
   const [transitionError, setTransitionError] = useState("");
   const close = () => setModal(null);
@@ -84,16 +85,11 @@ function Workspace({ user, features }) {
   };
   const activeModal = modal?.pathname === pathname ? modal : null;
   const Modal = activeModal && dialogs[activeModal.kind];
-  const label = workspaceLinks.find(([slug]) => slug && pathname.startsWith(root + slug))?.[1] ||
-    (pathname.includes("/atendimento/") ? "Atendimento" : "Meu dia");
-  useEffect(() => {
-    document.title = label + " | Thais Coletto";
-  }, [label]);
   function changeAppointment(item, status, values = {}) {
     const live = data.appointments.find(({ id }) => id === item.id);
     const person = data.patients.find(({ id }) => id === (values.patientId || live?.patientId));
     if (!live || !transitions[status]?.includes(live.status) || person?.archived ||
-        (["waiting", "inSession", "completed"].includes(status) && !person) ||
+        (["waiting", "inSession", "completed"].includes(status) && !person && !values.patientId) ||
         (status === "inSession" && data.appointments.some((visit) => visit.status === "inSession"))) {
       setTransitionError("A situação da consulta mudou. Revise a agenda antes de continuar.");
       return false;
@@ -105,11 +101,13 @@ function Workspace({ user, features }) {
     });
   }
   const context = {
-    data, save, error: transitionError || error, open, changeAppointment, author: user.name, busy, refresh
+    data, save, error: transitionError || error, open, changeAppointment, author: user.name, busy, refresh, mutation
   };
+  const agendaView = [root, root + "/", root + "/agenda", root + "/agenda/"].includes(pathname);
   return (
     <WorkspaceContext.Provider value={context}>
-      <ProfessionalLayout>
+      <ProfessionalLayout mutation={mutation}
+        activeAppointment={agendaView ? data?.appointments.find(({ status }) => status === "inSession")?.id || null : undefined}>
           <main id="workspace" className="v4-main clinic" tabIndex={-1}>
             {!activeModal && <Notice>{context.error}</Notice>}
             {loadError && <Button onClick={refresh}>Recarregar dados</Button>}
@@ -124,7 +122,7 @@ function Workspace({ user, features }) {
               {features.clinical && <Route path="laudos" element={<Reports />} />}
               <Route path="modelos" element={<Templates />} />
               <Route path="configuracoes" element={<SettingsPage admin={admin} features={features} />} />
-              <Route path="*" element={<EmptyState title="Página não encontrada." />} />
+              <Route path="*" element={<EmptyState heading="h1" title="Página não encontrada."><ActionLink to={root}>Voltar para Meu dia</ActionLink></EmptyState>} />
             </Routes>}
           </main>
       </ProfessionalLayout>
@@ -146,5 +144,5 @@ export default function ClinicalWorkspace() {
       </main>
     </ProfessionalLayout>;
   }
-  return <Workspace key={user.id || user.sub} user={user} features={features} />;
+  return <DraftNavigationProvider key={user.id || user.sub}><Workspace user={user} features={features} /></DraftNavigationProvider>;
 }

@@ -7,6 +7,7 @@ import { EmptyState, Loading, Notice } from "../../ui/DesignSystem";
 import { ProfessionalLayout } from "../workspace/ProfessionalLayout";
 import { useAuth } from "../../context/AuthContext";
 import { clinicalApi } from "./clinicalApi";
+import "./professional.css";
 
 const states = {
   draft: "Rascunho",

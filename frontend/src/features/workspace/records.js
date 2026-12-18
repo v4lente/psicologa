@@ -8,6 +8,15 @@ export const dateLabel = (date, options = { dateStyle: "medium" }) =>
 export const timeLabel = (value) =>
   new Intl.DateTimeFormat("pt-BR", { timeZone: zone, timeStyle: "short" }).format(new Date(value));
 export const isoDay = (value) => dayjs(value).format("YYYY-MM-DD");
+export function agendaSelection(search) {
+  const params = new URLSearchParams(search);
+  const rawDate = params.get("data");
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate || "") && isoDay(rawDate) === rawDate;
+  const date = validDate ? rawDate : today();
+  const rawView = params.get("vista");
+  const view = ["day", "week", "month"].includes(rawView) ? rawView : "week";
+  return { date, view };
+}
 export const id = () => crypto.randomUUID();
 export const blankDoc = { type: "doc", content: [{ type: "paragraph" }] };
 export const docText = (node) =>

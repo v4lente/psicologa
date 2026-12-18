@@ -1,4 +1,5 @@
 import { BookOpen } from "lucide-react";
+import { Link } from "react-router-dom";
 import { EmptyState, Loading, Notice } from "../ui/DesignSystem";
 
 export function FeaturedContent({ contents, error }) {
@@ -20,7 +21,7 @@ export function FeaturedContent({ contents, error }) {
           {contents?.map((content) => (
             <article className="panel card" key={content.id}>
               {content.isFeatured ? <span className="badge success">Destaque</span> : null}
-              <h3>{content.title}</h3>
+              <h3><Link to={"/conteudos/" + encodeURIComponent(content.slug)}>{content.title}</Link></h3>
               <p>{content.excerpt}</p>
             </article>
           ))}

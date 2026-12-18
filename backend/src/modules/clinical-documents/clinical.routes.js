@@ -22,7 +22,8 @@ import {
   uploadLimit
 } from "./clinical.domain.js";
 import { makeReportPdf } from "./clinical.pdf.js";
-import { activeCase, audit, touch, transaction } from "./clinical.repository.js";
+import { activeCase, audit, touch } from "./clinical.repository.js";
+import { transaction } from "../../shared/db/transaction.js";
 
 const uuid = z.string().uuid();
 const previewFile = fileURLToPath(new URL("./professional-preview.json", import.meta.url));

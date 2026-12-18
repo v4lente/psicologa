@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { FilePenLine, LockKeyhole } from "lucide-react";
 import { Notice } from "../../ui/DesignSystem";
-import Editor from "../platform/Editor";
+import { SaveStatus } from "../../ui/SaveStatus";
+import { useRequest } from "../platform/shared";
+import RichEditor from "../platform/RichEditor";
 import { blankDoc, builtInTemplates, dateLabel, docText, id, today } from "./records";
-import { workspaceApi } from "./remote";
 import { Button, Dialog, SectionHeading, useWorkspace } from "./shared";
+import { workspaceApi } from "./remote";
 
 export function newProgress({ patientId, appointment, author, template = builtInTemplates[0] }) {
   return {
@@ -21,7 +23,7 @@ export function ProgressContent({ record }) {
       {record.fields.filter(({ text }) => text?.trim()).map(({ label, text }) =>
         <div key={label}><strong>{label}</strong><p>{text}</p></div>
       )}
-      {record.rich && docText(record.rich).trim() && <Editor key={record.id} content={record.rich} label="Registro clínico" readOnly />}
+      {record.rich && docText(record.rich).trim() && <RichEditor key={record.id} content={record.rich} label="Registro clínico" readOnly />}
       <small>{record.author} · Lançamento em {dateLabel(record.created || record.date)}
         {record.finalizedOn && " · Finalizada em " + new Date(record.finalizedOn).toLocaleString("pt-BR")}
       </small>
@@ -36,12 +38,33 @@ export function ProgressContent({ record }) {
   );
 }
 
-export function ProgressEditor({ record, change, saveRecord, archived = false }) {
-  const { data, open, busy, error } = useWorkspace();
-  const [feedback, setFeedback] = useState("");
+export function ProgressFeedback({ draft }) {
+  const { feedback, status, failure, compare, serverRecord, keepEdits } = draft;
+  return <>
+    <SaveStatus>{status}</SaveStatus>
+    <Notice>{feedback || (failure?.status === 401
+      ? "A sessão expirou. Entre novamente em outra aba e volte aqui para salvar."
+      : failure?.status === 409 ? "A versão gravada mudou. Compare com a sua edição antes de tentar novamente."
+      : failure && (failure.status ? failure.message : "Verifique sua conexão e tente salvar novamente."))}</Notice>
+    {failure?.status === 401 && <div><a className="btn btn-ghost" href="/admin/login" target="_blank" rel="noreferrer">Entrar em outra aba ↗</a></div>}
+    {failure?.status === 409 && <div><Button onClick={compare}>Consultar versão gravada</Button></div>}
+    {serverRecord && <div className="panel stack">
+      <h3>Versão gravada</h3>
+      <ProgressContent record={serverRecord} />
+      {serverRecord.finalized ? <p>A versão gravada foi finalizada. Correções no prontuário são feitas por adendo.</p> :
+        <div><Button onClick={keepEdits}>Usar esta revisão e manter minha edição</Button></div>}
+    </div>}
+  </>;
+}
+
+export function ProgressEditor({ draft, archived = false, onSaved }) {
+  const { open, busy } = useWorkspace();
+  const { record, change, store } = draft;
+  const [instructions, setInstructions] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const standalone = !record.appointmentId;
-  const templates = [...builtInTemplates, ...data.templates];
+  const models = useRequest(!record.finalized && !archived ? workspaceApi + "/templates" : null);
+  const templates = [...builtInTemplates, ...(models.data?.templates || [])];
   const nonempty = record.fields.some(({ text }) => text.trim()) || docText(record.rich).trim();
   if (record.finalized || archived) {
     return (
@@ -55,17 +78,9 @@ export function ProgressEditor({ record, change, saveRecord, archived = false })
     );
   }
   async function submit(finalize) {
-    if (standalone && (!record.date || record.date > today() || !record.context?.trim())) {
-      setFeedback("Informe a data efetiva e o contexto do registro.");
-      return;
-    }
-    if (finalize && !nonempty) {
-      setFeedback("Preencha a evolução antes de finalizar.");
-      return;
-    }
-    if (await saveRecord(finalize)) {
-      setFeedback("Rascunho salvo.");
+    if (await store(finalize)) {
       setConfirm(false);
+      onSaved?.();
     }
   }
   return (
@@ -88,18 +103,19 @@ export function ProgressEditor({ record, change, saveRecord, archived = false })
             fields: template.fields.map((label) => ({ label, text: "" })), rich: undefined
           });
         }}>
-          {!record.templateId && <option value="">{record.template}</option>}
+          {!templates.some(({ id }) => id === record.templateId) && <option value={record.templateId || ""}>{record.template}</option>}
           {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
         </select>
       </label>
+      {models.feedback}
       {record.templateDoc && (
-        <details className="v4-details">
+        <details className="v4-details" onToggle={(event) => setInstructions(event.currentTarget.open)}>
           <summary>Instruções do modelo</summary>
-          <Editor key={record.templateId} content={record.templateDoc} readOnly label="Instruções do modelo" />
+          {instructions && <RichEditor key={record.templateId} content={record.templateDoc} readOnly label="Instruções do modelo" />}
         </details>
       )}
       {record.templateId === "free" ? (
-        <Editor key={record.id + "-free"} compact content={record.rich || blankDoc} label="Registro clínico"
+        <RichEditor key={record.id + "-free"} compact content={record.rich || blankDoc} label="Registro clínico"
           onChange={(rich) => change({ ...record, rich })} />
       ) : record.fields.map((field, index) => (
         <label key={field.label}>{field.label}
@@ -110,15 +126,15 @@ export function ProgressEditor({ record, change, saveRecord, archived = false })
           }} />
         </label>
       ))}
-      <div className="v4-save-line" aria-live="polite">{feedback}</div>
+      {!confirm && <ProgressFeedback draft={draft} />}
       <div className="actions">
         <Button disabled={busy} onClick={() => submit(false)}>Salvar rascunho</Button>
-        <Button primary disabled={!nonempty || busy} onClick={() => { setFeedback(""); setConfirm(true); }}>Finalizar evolução</Button>
+        <Button primary disabled={!nonempty || busy} onClick={() => setConfirm(true)}>Finalizar evolução</Button>
       </div>
       {confirm && (
         <Dialog title="Finalizar evolução" close={() => setConfirm(false)}>
           <p>A evolução será preservada. Registre futuras correções por adendo.</p>
-          <Notice>{feedback === "Rascunho salvo." ? error : feedback || error}</Notice>
+          <ProgressFeedback draft={draft} />
           <div className="actions">
             <Button onClick={() => setConfirm(false)}>Voltar</Button>
             <Button primary disabled={busy} onClick={() => submit(true)}>Confirmar finalização</Button>
@@ -127,11 +143,4 @@ export function ProgressEditor({ record, change, saveRecord, archived = false })
       )}
     </div>
   );
-}
-
-export function storeProgress(save, record, finalized) {
-  return save({
-    url: workspaceApi + "/progress/" + record.id, method: "PUT",
-    body: { ...record, revision: record.revision || 0, finalized }
-  });
 }

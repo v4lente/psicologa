@@ -41,7 +41,10 @@ CREATE TABLE IF NOT EXISTS appointments (
   status ENUM('scheduled', 'confirmed', 'cancelled', 'completed') NOT NULL DEFAULT 'scheduled',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uk_appointments_slot (date, start_time),
+  reserved_start TIME GENERATED ALWAYS AS (IF(status='cancelled',NULL,start_time)) STORED,
+  booking_key BINARY(32) NULL,
+  UNIQUE KEY uk_appointments_slot (date, reserved_start),
+  UNIQUE KEY uk_appointments_booking_key (booking_key),
   INDEX idx_appointments_date (date),
   INDEX idx_appointments_status (status)
 );

@@ -3,9 +3,10 @@ import { z } from "zod";
 import { env } from "../../config/env.js";
 import { db } from "../../config/db.js";
 import { AppError } from "../../shared/errors/AppError.js";
+import { clinicDateTime } from "../../shared/utils/time.js";
 import { decodeClinicalKey, encrypt, decrypt } from "../clinical-documents/clinical.domain.js";
 export { db, env, AppError, z };
-export { transaction } from "../clinical-documents/clinical.repository.js";
+export { transaction } from "../../shared/db/transaction.js";
 export { asyncHandler as wrap } from "../../shared/utils/asyncHandler.js";
 export const uuid = z.string().uuid(),
   int = z.coerce.number().int().positive().safe();
@@ -76,7 +77,7 @@ export async function publicOwner() {
   return row.id;
 }
 export function localDay(date = new Date()) {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(date);
+  return clinicDateTime(date).slice(0, 10);
 }
 export function age(birth, date = localDay()) {
   return Number(date.slice(0, 4)) - Number(birth.slice(0, 4)) - Number(date.slice(5) < birth.slice(5));

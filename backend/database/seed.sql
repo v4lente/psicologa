@@ -23,6 +23,6 @@ VALUES
     'Entenda como o processo de avaliacao psicologica apoia autoconhecimento e tomada de decisao.',
     'A avaliacao psicologica e um processo tecnico e humano que observa padroes cognitivos, emocionais e comportamentais. Com instrumentos cientificos e escuta qualificada, e possivel construir um plano de cuidado mais preciso.',
     TRUE,
-    NOW()
+    UTC_TIMESTAMP()
   )
 ON DUPLICATE KEY UPDATE updated_at = CURRENT_TIMESTAMP;

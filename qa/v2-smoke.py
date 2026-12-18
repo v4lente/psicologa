@@ -23,6 +23,8 @@ def handle(route):
     def out(obj=None, status=200):
         route.fulfill(status=status, content_type="application/json", body=json.dumps(obj) if obj is not None else "")
     if path == "/public/contents": return out([])
+    if path == "/public/booking-calendar":
+        return out(dict(today=today,timeZone="America/Sao_Paulo",availableDays=[today],nextAvailable=dict(date=today,startTime="13:00")))
     if path == "/public/slots":
         return out([dict(startTime="13:00",isAvailable=not bookings),dict(startTime="14:00",isAvailable=True)])
     if path == "/public/appointments":
@@ -60,8 +62,9 @@ def handle(route):
     return out({},404)
 
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN", "/usr/bin/chromium"), args=["--no-sandbox"])
+    browser = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"), args=["--no-sandbox"])
     page = browser.new_page(viewport={"width":390,"height":844}, accept_downloads=True)
+    today = page.evaluate("new Intl.DateTimeFormat('sv-SE', {timeZone: 'America/Sao_Paulo'}).format(new Date())")
     uncaught = []
     page.on("pageerror", lambda e: uncaught.append(str(e)))
     page.route("**/api/**", handle)

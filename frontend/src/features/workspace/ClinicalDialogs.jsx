@@ -5,8 +5,9 @@ import { download } from "../platform/shared";
 import { AppointmentRow } from "./Agenda";
 import { id, ordered, dateLabel, root, today } from "./records";
 import { reportEditorPath } from "./navigation";
-import { StandaloneDraft } from "./Patients";
-import { newProgress, ProgressContent } from "./Progress";
+import { newProgress, ProgressContent, ProgressEditor } from "./Progress";
+import { useProgressDraft } from "./progressDraft";
+import { useDraftNavigation } from "./draftNavigation";
 import { workspaceApi } from "./remote";
 import { ActionLink, Button, Dialog, useWorkspace } from "./shared";
 
@@ -41,9 +42,9 @@ function Addendum({ record, close }) {
   );
 }
 
-function ViewProgress({ record: original, close }) {
+function ViewProgress({ record: original, records, close }) {
   const { data, open } = useWorkspace();
-  const all = ordered(data.progress.filter(({ patientId }) => patientId === original.patientId));
+  const all = ordered((records || data.progress).filter(({ patientId }) => patientId === original.patientId));
   const [current, setCurrent] = useState(original.id);
   const index = all.findIndex(({ id }) => id === current);
   const record = all[index] || original;
@@ -130,7 +131,11 @@ function AddTimelineEvent({ patient, prior, type, close }) {
 function Standalone({ patient, close }) {
   const { author } = useWorkspace();
   const [record] = useState(() => newProgress({ patientId: patient.id, author }));
-  return <Dialog title="Evolução avulsa" close={close}><StandaloneDraft record={record} finish={close} /></Dialog>;
+  const draft = useProgressDraft(record);
+  const navigation = useDraftNavigation();
+  return <Dialog title="Evolução avulsa" close={() => navigation.leave(close, draft.registration)}>
+    <ProgressEditor draft={draft} onSaved={close} />
+  </Dialog>;
 }
 
 function Archive({ patient, close }) {

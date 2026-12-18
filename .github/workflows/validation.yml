@@ -1,0 +1,103 @@
+name: Validação da plataforma
+
+on:
+  pull_request:
+  push:
+
+jobs:
+  build-and-browser:
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: /api
+      QA_URL: http://127.0.0.1:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+            qa/package-lock.json
+      - run: npm --prefix backend ci
+      - run: npm --prefix backend run build
+      - run: npm --prefix backend test
+      - run: npm --prefix qa ci
+      - run: npm --prefix qa exec -- playwright install --with-deps chromium
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.58.0
+      - run: python -m playwright install chromium
+      - name: Fluxos de navegador com dados fictícios
+        run: |
+          npm --prefix frontend run dev -- --host 127.0.0.1 --strictPort >/tmp/thais-vite.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl -fsS "$QA_URL" > /dev/null; then break; fi
+            sleep 1
+          done
+          npm --prefix qa test
+          V2_URL="$QA_URL" python qa/v2-smoke.py
+
+  integration:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ['mariadb:12.2', 'mysql:8.4']
+    services:
+      database:
+        image: ${{ matrix.database }}
+        env:
+          MYSQL_ROOT_PASSWORD: ci-db-password
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306/tcp
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1 || mariadb-admin ping -h 127.0.0.1" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      NODE_ENV: test
+      VITE_API_URL: /api
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ job.services.database.ports[3306] }}
+      DB_USER: root
+      DB_PASSWORD: ci-db-password
+      DB_NAME: v2_test_ready
+      JWT_SECRET: local-ci-fixture-key
+      ADMIN_EMAIL: ci@example.test
+      ADMIN_PASSWORD: ci-only-administrator-password
+      AUTO_MIGRATE: 'true'
+      CLINICAL_DOCUMENTS_ENABLED: 'true'
+      PATIENT_PORTAL_ENABLED: 'true'
+      TEMPLATES_ENABLED: 'true'
+      PORTAL_NOTIFY: 'false'
+      WHATSAPP_ENABLED: 'false'
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Criar chave efêmera dos dados fictícios
+        run: echo "CLINICAL_ENCRYPTION_KEY=$(node -p 'require("node:crypto").randomBytes(32).toString("base64")')" >> "$GITHUB_ENV"
+      - name: Laudos
+        run: DB_NAME=v2_test_clinical_ci RUN_CLINICAL_INTEGRATION=1 node --test test/clinical.integration.test.js
+      - name: Plataforma
+        run: DB_NAME=v3_test_platform_ci PLATFORM_V3=true RUN_PLATFORM_INTEGRATION=1 node --test test/platform.integration.test.js
+      - name: Workspace
+        run: DB_NAME=v3_test_workspace_ci PLATFORM_V3=true CLINICAL_WORKSPACE_ENABLED=true RUN_PLATFORM_INTEGRATION=1 RUN_WORKSPACE_INTEGRATION=1 node --test test/workspace.integration.test.js
+      - name: Publicação, agenda e migração
+        run: DB_NAME=v2_test_public_ci RUN_PUBLIC_INTEGRATION=1 node --test test/public.integration.test.js
+      - name: Validar promoção após migração
+        run: |
+          npm run migrate
+          AUTO_MIGRATE=false npm start >/tmp/thais-bootstrap.log 2>&1 &
+          npm run check:ready -- http://127.0.0.1:3000

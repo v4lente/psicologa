@@ -1,10 +1,12 @@
 import { env } from "../../config/env.js";
+import { z } from "zod";
 const owner = (req) => (env.platform ? req.user.sub : null);
 import { asyncHandler } from "../../shared/utils/asyncHandler.js";
 import { availabilitySchema, dateQuerySchema } from "./availability.schema.js";
 import {
   createAvailability,
   deleteAvailability,
+  getBookingCalendar,
   getSlotsByDate,
   listAdminAvailabilities,
   listPublicAvailabilities,
@@ -42,4 +44,9 @@ export const listSlots = asyncHandler(async (req, res) => {
   const { date } = dateQuerySchema.parse(req.query);
   const data = await getSlotsByDate(date, true);
   res.json(data);
+});
+
+export const bookingCalendar = asyncHandler(async (req, res) => {
+  const { month } = z.object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }).parse(req.query);
+  res.json(await getBookingCalendar(month));
 });

@@ -37,12 +37,9 @@ export async function activateWorkspace() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const optional = process.argv.includes("--if-requested");
   try {
-    if (!optional || process.env.CLINICAL_WORKSPACE_ACTIVATE_ON_BUILD === "true") {
-      await activateWorkspace();
-      console.log("Área clínica ativada. Remova as variáveis temporárias de ativação.");
-    }
+    await activateWorkspace();
+    console.log("Área clínica ativada. Remova as variáveis temporárias de ativação.");
   } catch (error) {
     // Não inclua consultas, credenciais ou valores do banco nos logs de implantação.
     console.error("Falha na ativação da área clínica.", error.code || error.message);

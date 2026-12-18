@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { db } from "../config/db.js";
 import { decodeClinicalKey, decrypt, encrypt } from "../modules/clinical-documents/clinical.domain.js";
-import { transaction } from "../modules/clinical-documents/clinical.repository.js";
+import { transaction } from "../shared/db/transaction.js";
 
 // Apply with V3 writes paused. DDL can be retried after a partial run.
 export async function migratePatientCare() {

@@ -11,7 +11,6 @@ export function HomePage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    document.title = "Thais Coletto | Psicóloga";
     let active = true;
     async function load() {
       try {

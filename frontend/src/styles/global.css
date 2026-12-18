@@ -1,5 +1,4 @@
 @import "./tokens.css";
 @import "./system.css";
 @import "./public.css";
-@import "./workspace.css";
-@import "../features/clinical-documents/professional.css";
+@import "./admin.css";

@@ -1,7 +1,9 @@
 import { asyncHandler } from "../../shared/utils/asyncHandler.js";
 import { contentSchema } from "./content.schema.js";
+import { AppError } from "../../shared/errors/AppError.js";
 import {
   createContent,
+  getPublicContent,
   listAdminContents,
   listPublicContents,
   removeContent,
@@ -10,7 +12,13 @@ import {
 
 export const listPublic = asyncHandler(async (req, res) => {
   const data = await listPublicContents();
-  res.json(data);
+  res.set("Cache-Control", "no-cache").json(data);
+});
+
+export const detailPublic = asyncHandler(async (req, res) => {
+  const content = await getPublicContent(req.params.slug);
+  if (!content) throw new AppError("Conteúdo não encontrado.", 404);
+  res.set("Cache-Control", "no-cache").json(content);
 });
 
 export const listAdmin = asyncHandler(async (req, res) => {

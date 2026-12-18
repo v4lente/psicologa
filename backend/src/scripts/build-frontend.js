@@ -8,7 +8,7 @@ const publicDir = new URL("public/", backend);
 
 if (existsSync(frontendPackage)) {
   const options = { cwd: fileURLToPath(backend), stdio: "inherit" };
-  execSync("npm --prefix ../frontend install --include=dev", options);
+  execSync("npm --prefix ../frontend ci --include=dev", options);
   execSync("npm --prefix ../frontend run build", options);
   await import("./sync-frontend-build.js");
 }

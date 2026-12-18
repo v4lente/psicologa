@@ -8,6 +8,7 @@ import { age, dateLabel, docText, id, root, timeLabel, today } from "./records";
 import { savePatient, workspaceApi } from "./remote";
 import { reportEditorPath } from "./navigation";
 import { Button, Dialog, elapsed, MeetLink, Switcher, useWorkspace } from "./shared";
+import { PatientPicker } from "./PatientPicker";
 
 export function PatientForm({ patient, onSave, label = "Salvar paciente" }) {
   const { busy } = useWorkspace();
@@ -45,7 +46,8 @@ export function PatientDialog({ seed, close }) {
 }
 
 export function AppointmentDialog({ item, patientId, date, fromAppointment, close }) {
-  const { data, save, error, busy } = useWorkspace();
+  const { save, error, busy } = useWorkspace();
+  const [selectedPatient, setSelectedPatient] = useState(patientId || "");
   const [day, setDay] = useState(date || (item?.date >= today() ? item.date : today()));
   const slots = useRequest(day ? "/professional/slots?date=" + day : null);
   async function submit(event) {
@@ -63,13 +65,7 @@ export function AppointmentDialog({ item, patientId, date, fromAppointment, clos
     <Dialog title={fromAppointment ? "Agendar retorno" : item ? "Reagendar consulta" : "Novo agendamento"} close={close}>
       <Notice>{error}</Notice>
       <form className="stack" onSubmit={submit}>
-        <label>Paciente
-          <select name="patientId" defaultValue={patientId || ""} required>
-            <option value="">{item?.guest || "Selecione um paciente"}</option>
-            {data.patients.filter((patient) => !patient.archived).map((patient) =>
-              <option key={patient.id} value={patient.id}>{patient.social || patient.name}</option>)}
-          </select>
-        </label>
+        <PatientPicker name="patientId" value={selectedPatient} onChange={setSelectedPatient} placeholder={item?.guest} />
         <div className="v4-form-grid">
           <label>Data<input type="date" name="date" value={day} onChange={(event) => setDay(event.target.value)} min={today()} required /></label>
           <label>Horário<select key={day} name="time" defaultValue="" required>
@@ -87,17 +83,17 @@ export function AppointmentDialog({ item, patientId, date, fromAppointment, clos
 }
 
 export function ReceptionDialog({ item, close }) {
-  const { data, save, error, changeAppointment, busy } = useWorkspace();
+  const { data, save, error, changeAppointment, busy, mutation } = useWorkspace();
   const navigate = useNavigate();
   const { pathname, search: agendaSearch } = useLocation();
   const appointment = data.appointments.find(({ id }) => id === item.id);
   const [patientId, setPatientId] = useState(appointment.patientId || "");
   const [create, setCreate] = useState(false);
-  const [search, setSearch] = useState("");
   const [checked, setChecked] = useState(Boolean(appointment.arrivedAt));
   const [localError, setLocalError] = useState("");
-  const person = data.patients.find(({ id }) => id === patientId);
-  const pastVisit = data.appointments.some((visit) => visit.patientId === patientId && visit.status === "completed");
+  const identity = useRequest(patientId ? workspaceApi + "/patients/" + patientId + "/identity" : null, mutation);
+  const person = identity.data?.id === patientId ? identity.data : null;
+  const contact = useRequest(create && !appointment.patientId ? workspaceApi + "/appointments/" + item.id + "/contact" : null);
   const otherActive = data.appointments.some((visit) => visit.status === "inSession" && visit.id !== item.id);
   async function receive(start) {
     if (!person || !checked || person.archived) return;
@@ -115,29 +111,23 @@ export function ReceptionDialog({ item, close }) {
   return (
     <Dialog drawer title="Receber paciente" close={close}>
       <Notice>{localError || error}</Notice>
+      {identity.feedback}
       <h3>{person?.name || appointment.guest}</h3>
       <dl className="v4-description">
         {person?.social && <><dt>Nome social</dt><dd>{person.social}</dd></>}
         {person && <><dt>Nascimento</dt><dd>{dateLabel(person.birth)} · {age(person.birth)} anos</dd></>}
         <dt>Consulta</dt><dd>{dateLabel(appointment.date)} · {appointment.time}</dd>
         <dt>Modalidade</dt><dd>{appointment.mode}</dd>
-        {person && <><dt>Atendimento</dt><dd>{pastVisit ? "Retorno" : "Primeira consulta"}</dd></>}
+        {person && <><dt>Atendimento</dt><dd>{person.hasHistory ? "Retorno" : "Primeira consulta"}</dd></>}
         <dt>Chegada</dt><dd>{appointment.arrivedAt ? timeLabel(appointment.arrivedAt) : "A registrar"}</dd>
       </dl>
       {!appointment.patientId && (
         <section className="stack">
           <h3>Vincular paciente do site</h3>
-          <label>Buscar paciente<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-          <label>Paciente cadastrado
-            <select value={patientId} onChange={(event) => { setPatientId(event.target.value); setChecked(false); }}>
-              <option value="">Selecione um paciente</option>
-              {data.patients.filter((patient) => !patient.archived && (
-                patient.id === patientId || (patient.name + " " + patient.social + " " + patient.email).toLowerCase().includes(search.toLowerCase())
-              )).map((patient) => <option key={patient.id} value={patient.id}>{patient.name}</option>)}
-            </select>
-          </label>
+          <PatientPicker value={patientId} onChange={(id) => { setPatientId(id); setChecked(false); }} />
           <div><Button onClick={() => setCreate(!create)}>{create ? "Fechar cadastro" : "Cadastrar paciente"}</Button></div>
-          {create && <PatientForm patient={{ name: appointment.guest, email: appointment.email }} label="Cadastrar e selecionar" onSave={async (patient) => {
+          {create && contact.feedback}
+          {create && contact.data && <PatientForm patient={contact.data} label="Cadastrar e selecionar" onSave={async (patient) => {
             const result = await savePatient(save, patient);
             if (result) {
               setPatientId(result.id);
@@ -205,11 +195,11 @@ export function EndDialog({ appointment, notes, flush, close }) {
 }
 
 function ReportForm({ patientId, appointmentId, onCreate }) {
-  const { data, save, busy } = useWorkspace();
+  const { save, busy } = useWorkspace();
   const { features } = useAuth();
   const [selected, setSelected] = useState(patientId || "");
   const templates = useRequest(features.templates ? "/professional/templates" : null);
-  const visits = data.appointments.filter((item) => item.patientId === selected);
+  const visits = useRequest(selected && !appointmentId ? workspaceApi + "/patients/" + selected + "/visits" : null);
   return (
     <form className="stack" onSubmit={async (event) => {
       event.preventDefault();
@@ -224,19 +214,12 @@ function ReportForm({ patientId, appointmentId, onCreate }) {
       });
       if (result) onCreate(result.id);
     }}>
-      {!patientId && <label>Paciente
-        <select value={selected} onChange={(event) => setSelected(event.target.value)} required>
-          <option value="">Selecione o paciente</option>
-          {data.patients.filter((item) => !item.archived).map((item) => (
-            <option value={item.id} key={item.id}>{item.social || item.name}</option>
-          ))}
-        </select>
-      </label>}
+      {!patientId && <PatientPicker value={selected} onChange={setSelected} />}
       <label>Referência interna<input name="label" minLength={2} maxLength={100} required /></label>
       {!appointmentId && <label>Consulta vinculada
         <select name="appointment" key={selected}>
           <option value="">Sem consulta vinculada</option>
-          {visits.map((item) => <option value={item.id} key={item.id}>{dateLabel(item.date)} · {item.time}</option>)}
+          {visits.data?.map((item) => <option value={item.id} key={item.id}>{dateLabel(item.date)} · {item.time}</option>)}
         </select>
       </label>}
       {features.templates && <label>Modelo de laudo
@@ -246,6 +229,7 @@ function ReportForm({ patientId, appointmentId, onCreate }) {
         </select>
       </label>}
       {templates.feedback}
+      {visits.feedback}
       <div><Button primary type="submit" disabled={busy}>Criar rascunho</Button></div>
     </form>
   );

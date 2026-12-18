@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { apiRequest } from "../../api/client";
 import { Notice, Loading, EmptyState } from "../../ui/DesignSystem";
-export const api = (url, body, method = body ? "POST" : "GET", download = false) =>
-  apiRequest(url, { token: "cookie", method, body, download });
-export function useRequest(url) {
-  const [data, set] = useState(null),
+export { Button } from "../../ui/Button";
+export const api = (url, body, method = body ? "POST" : "GET", download = false, signal) =>
+  apiRequest(url, { token: "cookie", method, body, download, signal });
+export function useRequest(url, revision) {
+  const [snapshot, set] = useState(null),
     [error, fail] = useState(""),
     [busy, wait] = useState(false),
     [message, notice] = useState("");
@@ -21,14 +22,15 @@ export function useRequest(url) {
       wait(false);
     }
   }
-  const refresh = async () => set(await api(url));
+  const refresh = async () => set({ url, data: await api(url) });
   useEffect(() => {
     let live = true;
     set(null);
+    fail("");
     if (url)
       api(url).then(
         (v) => {
-          if (live) set(v);
+          if (live) set({ url, data: v });
         },
         (e) => {
           if (live) fail(e.message);
@@ -37,7 +39,8 @@ export function useRequest(url) {
     return () => {
       live = false;
     };
-  }, [url]);
+  }, [url, revision]);
+  const data = snapshot && snapshot.url === url ? snapshot.data : null;
   return {
     data,
     busy,
@@ -51,13 +54,6 @@ export function useRequest(url) {
       </>
     )
   };
-}
-export function Button({ primary, children, ...props }) {
-  return (
-    <button type="button" className={primary ? "btn btn-primary" : "btn btn-ghost"} {...props}>
-      {children}
-    </button>
-  );
 }
 export const br = (v) => v?.slice(0, 10).split("-").reverse().join("/");
 export const statuses = {

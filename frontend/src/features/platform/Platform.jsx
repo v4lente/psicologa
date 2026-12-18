@@ -2,6 +2,7 @@ import { lazy } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { EmptyState } from "../../ui/DesignSystem";
+import { FileText } from "lucide-react";
 import { ProfessionalLayout } from "../workspace/ProfessionalLayout";
 import { ModelNavigation } from "../workspace/ModelNavigation";
 import { api, useRequest, Button, Consultations, download, br } from "./shared";
@@ -91,12 +92,12 @@ function Team() {
     </>
   );
 }
-function Account() {
+function Account({ patient }) {
   const { user, logout } = useAuth(),
     { feedback, busy, run } = useRequest();
   return (
     <>
-      <h1>Minha conta</h1>
+      <h1>{patient ? "Meu perfil" : "Minha conta"}</h1>
       {feedback}
       <form
         className="panel stack"
@@ -169,7 +170,7 @@ function Portal({ path }) {
       {!agenda && (
         <section className="panel stack">
           <h2>Laudos disponíveis</h2>
-          {!data.reports.length && <EmptyState title="Nenhum laudo liberado." />}
+          {!data.reports.length && <EmptyState icon={FileText} title="Nenhum laudo liberado." />}
           {data.reports.map((r) => (
             <div key={r.id + r.version} className="clinic-row">
               <div>
@@ -208,7 +209,7 @@ export default function Platform() {
           {patient ? "Área do paciente" : path.startsWith("/admin") ? "Administração" : "Área profissional"}
         </p>
         {path === "/conta" || path.endsWith("/perfil") ? (
-          <Account />
+          <Account patient={patient} />
         ) : patient ? (
           <Portal path={path} />
         ) : path.endsWith("/equipe") ? (

@@ -1,5 +1,11 @@
 # Site Psicologa Thais Coletto
 
+## Avaliação da plataforma em 17/12/2026
+
+Consulte o [plano de ação priorizado](docs/auditoria-2026-12-17/README.md) e o [diagnóstico com evidências e revisão técnica](docs/auditoria-2026-12-17/diagnostico.md). A análise cobre o site público, o painel administrativo, o portal do paciente e a área clínica até a revisão `dd28b2f`.
+
+## Visão geral
+
 Projeto full-stack com arquitetura modular, separado em `frontend` e `backend`, com:
 
 - Home moderna e minimalista baseada na identidade visual do logo.
@@ -32,22 +38,25 @@ Projeto full-stack com arquitetura modular, separado em `frontend` e `backend`, 
 │       │   ├── appointments
 │       │   └── content
 │       ├── routes
-│       └── shared
+│       ├── shared/db     # transações
+│       └── web           # HTML, status HTTP e sitemap
 └── frontend
     ├── public
     └── src
         ├── api
         ├── components
         ├── context
+        ├── features      # plataforma, prontuário e laudos
         ├── pages
-        └── styles
+        ├── styles
+        └── ui
 ```
 
 ## Como rodar
 
-### Design system da V2
+### Design system
 
-Inicie o frontend com `npm --prefix frontend run dev` e abra [o guia interativo](http://localhost:5173/design-system). A página funciona apenas em desenvolvimento. Ela mostra a paleta e a tipografia e permite testar campos, botões e mensagens com dados locais.
+Inicie o frontend com `npm --prefix frontend run dev` e abra [o guia interativo](http://localhost:5173/design-system). A página funciona em desenvolvimento. Ela reúne paleta, tipografia, campos, botões, calendário, diálogos e estados de salvamento com dados fictícios.
 
 Veja o painel com a agenda vazia em [desktop](docs/design-system/painel-desktop.png) e [celular](docs/design-system/painel-mobile.png).
 
@@ -55,8 +64,9 @@ Veja o painel com a agenda vazia em [desktop](docs/design-system/painel-desktop.
 | --- | --- |
 | Cores, fontes locais, escala de espaçamento, raios e sombras | [tokens.css](frontend/src/styles/tokens.css) |
 | Tipografia, controles, foco, painéis e redução de movimento | [system.css](frontend/src/styles/system.css) |
-| Marca, cabeçalho, datas, tabelas, ações e mensagens | [DesignSystem.jsx](frontend/src/ui/DesignSystem.jsx) |
-| Layouts das telas | [Site público](frontend/src/styles/public.css), [painel e login](frontend/src/styles/workspace.css) e [laudos](frontend/src/features/clinical-documents/professional.css) |
+| Marca, datas, tabelas, mensagens e controles | [ui](frontend/src/ui) |
+| Cabeçalhos e navegação por perfil | [WorkspaceHeader](frontend/src/features/workspace/WorkspaceHeader.jsx), [ProfessionalLayout](frontend/src/features/workspace/ProfessionalLayout.jsx) e [mapa de navegação](frontend/src/features/workspace/navigation.js) |
+| Layouts das telas | [Site público](frontend/src/styles/public.css), [painel e login](frontend/src/styles/admin.css), [prontuário](frontend/src/features/workspace/clinical-workspace.css) e [laudos](frontend/src/features/clinical-documents/professional.css) |
 
 Use `.btn.btn-primary` na ação principal, `.btn.btn-ghost` em alternativas e `.btn.btn-text` em ações contextuais. Mantenha um rótulo visível em cada campo. Para tabelas, combine `DataTable` com `data-label` nas células, repetindo o título da coluna para a leitura em telas estreitas. Use `Loading`, `EmptyState` e `Notice` para distinguir espera, listas vazias e erros. Ao criar uma variante reutilizável, adicione um exemplo ao [guia](frontend/src/ui/DesignGuide.jsx).
 
@@ -75,17 +85,17 @@ Configuracao sugerida na Hostinger (app Express):
 - Build command: `npm run build`
 - Start command: `npm start`
 - Arquivo de entrada (campo da tela de deploy): `index.js`
-- O `npm run build` roda migracao, build do frontend e copia o resultado para `backend/public`.
+- `npm run build` instala o frontend com o lockfile, compila os arquivos e copia o resultado para `backend/public`.
 
-### Primeira ativação da área clínica na Hostinger
+### Migração e promoção da versão
 
-Use `npm run build:frontend` com `CLINICAL_WORKSPACE_ACTIVATE_ON_BUILD=true` na primeira implantação da área clínica. Esse fluxo compila o frontend e aplica as migrações de laudos, plataforma e prontuário em uma agenda com as cinco tabelas iniciais e uma única conta administradora.
+Execute os comandos de migração separadamente em `backend/`, com as credenciais de migração. Use `AUTO_MIGRATE=false` na aplicação implantada. A V2 provisiona a conta administradora inicial na partida se ela ainda não existir. Configure previamente o e-mail e uma senha forte nesse caso.
 
-1. Exporte um backup SQL pelo phpMyAdmin e reserve uma janela sem gravações. Alterações de estrutura no MySQL podem ficar parcialmente aplicadas se houver falha.
-2. Mantenha o comando de construção `npm run build:frontend`, a raiz `backend` e a entrada `index.js`. Confira se a implantação usa uma revisão que já tem suporte à variável de ativação. Configure `ADMIN_EMAIL` com o e-mail da conta administradora existente e `CLINICAL_OWNER_CRP` com o CRP verificado no formato região/número.
-3. Configure `CLINICAL_ENCRYPTION_KEY` com 32 bytes em Base64. Gere a chave uma vez com `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"` se a clínica ainda não tiver uma. Guarde a chave com segurança também fora da Hostinger, pois a restauração dos dados criptografados depende dela.
-4. Na mesma implantação, configure `CLINICAL_WORKSPACE_ACTIVATE_ON_BUILD=true`, `PLATFORM_V3=true` e `CLINICAL_WORKSPACE_ENABLED=true`. Use também `CLINICAL_DOCUMENTS_ENABLED=true` para laudos e `TEMPLATES_ENABLED=true` para a biblioteca de modelos de laudo. Aplique as variáveis e faça uma nova implantação. Se o painel reiniciar a versão anterior ao salvar as variáveis, o site pode ficar indisponível até a conclusão da implantação.
-5. Confira `/api/health` com `bootstrap.ready=true` e `/api/auth/session` com `features.workspace=true`. Entre em `/profissional/area` e conclua a configuração do autenticador no primeiro acesso. Remova as variáveis temporárias `CLINICAL_WORKSPACE_ACTIVATE_ON_BUILD` e `CLINICAL_OWNER_CRP`.
+1. Identifique as versões, as funcionalidades habilitadas, o motor do banco e seu modo SQL. Pause as gravações e teste a restauração em uma cópia com as chaves correspondentes. Preserve o artefato da versão anterior.
+2. Execute `npm run migrate` para preparar ou atualizar a agenda. Na V2, o índice único usa `date, reserved_start`. Nas bases da plataforma usa `owner_id, date, reserved_start`. A reserva cancelada permanece no histórico e libera a vaga. A mesma migração prepara a identificação de tentativas repetidas.
+3. Para a primeira ativação da área clínica a partir de uma agenda com apenas as cinco tabelas iniciais e uma única conta administradora, execute `npm run activate:workspace` com `PLATFORM_V3=true`, `CLINICAL_WORKSPACE_ENABLED=true`, `ADMIN_EMAIL`, `CLINICAL_OWNER_CRP` verificado e a chave clínica. Preserve a chave já existente. Para atualizar uma base V3 ou V4, use os guias de [plataforma](docs/plataforma-v3.md) e [prontuário](docs/plataforma-v4.md).
+4. Inicie a versão candidata em homologação e execute `npm run check:ready -- https://endereco-da-homologacao`. Libere a versão depois que a migração e o comando terminarem com sucesso. Confira `features` em `/api/auth/session` e os fluxos habilitados com contas fictícias.
+5. Se a migração ou o bootstrap falhar, mantenha a versão candidata fora do tráfego. Inspecione o ponto de falha. Se for preciso recuar, inicie o artefato anterior com a base restaurada e as chaves correspondentes. Reconcilie gravações posteriores ao backup antes de reabrir o acesso.
 
 Se a migração falhar após criar tabelas, consulte o log da implantação e confira o estado do banco antes de prosseguir. Para bancos que já passaram pela migração da plataforma, siga as etapas da [área de trabalho e prontuário](docs/plataforma-v4.md).
 
@@ -103,8 +113,9 @@ Variavel recomendada no frontend:
 VITE_API_URL=/api
 ```
 
-Observacao: o `npm run build` do backend executa build do frontend automaticamente.
-No startup, com `AUTO_MIGRATE=true`, o backend tenta criar o banco/tabelas automaticamente.
+O Express entrega o sitemap, os metadados dos artigos e os códigos HTTP das rotas. Se o frontend for servido em outro host, configure nele os mesmos caminhos, o cabeçalho `X-Robots-Tag` para áreas privadas e a resposta 404 para páginas ou arquivos ausentes. Encaminhe `/sitemap.xml` e `/conteudos/:slug` ao Express para obter a visibilidade e os metadados da publicação em tempo real.
+
+Os agendamentos e a publicação editorial usam `America/Sao_Paulo`. `contents.published_at` representa UTC, com precisão de segundos. A API aceita instantes com `Z` ou deslocamento explícito e devolve UTC com `Z`. Verifique registros antigos usando o painel editorial, os instantes esperados e `@@time_zone` da origem antes de alterar dados ou promover a versão. O deploy atual apenas muda o contrato de leitura e escrita.
 
 ## Opcao B: Desenvolvimento local (2 processos)
 
@@ -117,25 +128,14 @@ SOURCE backend/database/schema.sql;
 SOURCE backend/database/seed.sql;
 ```
 
-Se voce ja tinha banco criado antes desta versao, rode tambem:
-
-```sql
-SOURCE backend/database/migrations/20260215_google_whatsapp_integration.sql;
-```
-
-Alternativa automatica:
-
-- Defina `AUTO_MIGRATE=true` no backend.
-- O servidor cria tabelas/colunas faltantes ao iniciar.
-- Se o usuario MySQL nao tiver permissao para `CREATE DATABASE`, o banco precisa existir previamente.
-- Em hospedagens Hostinger, use o nome real do schema em `DB_NAME` (ex.: `u123456789_psicologa`).
+Em uma base pré-existente ou para criar a estrutura por linha de comando, execute `npm run migrate` em `backend/`. Se o usuário MySQL não tiver permissão para `CREATE DATABASE`, crie a base previamente. Em hospedagens, use o nome do schema configurado em `DB_NAME`. Em desenvolvimento, `AUTO_MIGRATE=true` habilita a mesma preparação durante a partida.
 
 ## 2) Backend
 
 ```bash
 cd backend
 cp .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
@@ -272,5 +272,5 @@ A página clínica mantém a agenda pública. O painel autenticado oferece **Lau
 
 ### Verificar e trocar de versão
 
-- `npm --prefix backend test` e `npm --prefix frontend run build`. Com frontend local na 5173, `python qa/v2-smoke.py` usa Chromium via Playwright e intercepta a API para validar o fluxo sem gravar dados.
+- `npm --prefix backend test` roda a suíte padrão. O [workflow de validação](.github/workflows/validation.yml) também executa as suítes clínica, plataforma, workspace e publicação em bases separadas. Em desenvolvimento, use `VITE_API_URL=/api`, instale a QA com `npm --prefix qa ci` e execute `npm --prefix qa test` com o Vite na porta 5173. O fluxo V2 segue disponível em `python qa/v2-smoke.py` com Playwright para Python e Chromium.
 - Antes de trocar o domínio que atende pacientes: testar o backup e a restauração da V1, homologar a V2 e preparar configuração de produção separadamente. Fazer a virada em janela controlada, preservar a referência e o artefato da V1 e prever retorno do tráfego à V1 sem excluir o banco da V2. Após a virada, não aceitar gravações simultâneas nas duas agendas. Não apagar dados históricos nem rodar migração em produção automaticamente.

@@ -1,4 +1,4 @@
-import { publicOwner, transaction, one, rows, timeline, patientFor, check, env } from "../platform/common.js";
+import { publicOwner, transaction, one, rows, timeline, patientFor, check, digest, env } from "../platform/common.js";
 import { db } from "../../config/db.js";
 import { AppError } from "../../shared/errors/AppError.js";
 import { ensureSlotIsAvailable } from "../availability/availability.service.js";
@@ -7,11 +7,32 @@ import {
 } from "../integrations/google/google.service.js";
 import { sendAppointmentWhatsappMessage } from "../integrations/whatsapp/whatsapp.service.js";
 
-export async function createAppointment(payload, scope) {
+function lockBooking(conn, owner) {
+  return owner ? one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn)
+    : one("SELECT id FROM users WHERE email=? FOR UPDATE", [env.adminEmail], conn);
+}
+
+export async function createAppointment(payload, scope, providers = {
+  calendar: createGoogleCalendarEventForAppointment,
+  whatsapp: sendAppointmentWhatsappMessage
+}) {
   const owner = scope?.owner ?? (await publicOwner());
   const clinical = scope?.workspace;
-  const { slot, result } = await transaction(async (conn) => {
-    if (owner) await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);
+  const bookingKey = !scope && payload.operationId ? digest(payload.operationId) : null;
+  const { slot, result, previous } = await transaction(async (conn) => {
+    await lockBooking(conn, owner);
+    if (bookingKey) {
+      const receipt = await one(`SELECT id,patient_name AS patientName,email,phone,DATE_FORMAT(date,'%Y-%m-%d') AS date,
+        TIME_FORMAT(start_time,'%H:%i') AS startTime,TIME_FORMAT(end_time,'%H:%i') AS endTime,status,
+        google_meet_link AS meetLink,google_calendar_status AS googleCalendarStatus,whatsapp_status AS whatsappStatus
+        FROM appointments WHERE booking_key=? ${owner ? "AND owner_id=?" : ""}`, owner ? [bookingKey, owner] : [bookingKey], conn);
+      if (receipt) {
+        check(["patientName", "email", "phone", "date", "startTime"].every((key) => payload[key] === receipt[key]),
+          "A tentativa já foi usada para outra reserva.", 409);
+        const { patientName, email, phone, ...previous } = receipt;
+        return { previous };
+      }
+    }
     if (scope) await patientFor(owner, scope.patient, conn, true);
     if (clinical?.returnFor) {
       const source = await one("SELECT patient_id FROM appointments WHERE id=? AND owner_id=?", [clinical.returnFor, owner], conn);
@@ -31,9 +52,9 @@ export async function createAppointment(payload, scope) {
     }
     const slot = await ensureSlotIsAvailable(payload.date, payload.startTime, owner, conn);
     const [result] = await conn.execute(
-      "INSERT INTO appointments(patient_name,email,phone,date,start_time,end_time,status" +
+      "INSERT INTO appointments(patient_name,email,phone,date,start_time,end_time,booking_key,status" +
         (owner ? ",owner_id,patient_id" : "") +
-        ") VALUES(?,?,?,?,?,?,'scheduled'" +
+        ") VALUES(?,?,?,?,?,?,?,'scheduled'" +
         (owner ? ",?,?" : "") +
         ")",
       [
@@ -43,6 +64,7 @@ export async function createAppointment(payload, scope) {
         payload.date,
         payload.startTime,
         slot.endTime,
+        bookingKey,
         ...(owner ? [owner, scope?.patient || null] : [])
       ]
     );
@@ -51,6 +73,7 @@ export async function createAppointment(payload, scope) {
     if (scope) await timeline(owner, scope.patient, "scheduled", result.insertId, conn);
     return { slot, result };
   });
+  if (previous) return previous;
   const appointment = {
     owner,
     mode: clinical?.mode,
@@ -71,7 +94,7 @@ export async function createAppointment(payload, scope) {
     error: null
   };
   try {
-    googleResult = await createGoogleCalendarEventForAppointment(appointment);
+    googleResult = await providers.calendar(appointment);
   } catch (error) {
     googleResult = {
       status: "failed",
@@ -88,7 +111,7 @@ export async function createAppointment(payload, scope) {
   };
   try {
     if (appointment.phone) {
-      whatsappResult = await sendAppointmentWhatsappMessage({
+      whatsappResult = await providers.whatsapp({
         ...appointment,
         meetLink: googleResult.meetLink
       });
@@ -133,6 +156,10 @@ export async function createAppointment(payload, scope) {
 
   return {
     id: result.insertId,
+    date: payload.date,
+    startTime: payload.startTime,
+    endTime: slot.endTime,
+    status: "scheduled",
     meetLink: googleResult.meetLink,
     googleCalendarStatus: googleResult.status,
     whatsappStatus: whatsappResult.status
@@ -205,19 +232,20 @@ export async function listAppointments({ owner, dateFrom, dateTo, status }) {
 
 export async function updateAppointmentStatus(id, status, owner) {
   await transaction(async (conn) => {
+    await lockBooking(conn, owner);
     if (owner && env.workspace) {
-      await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);
       const appointment = await one("SELECT patient_id FROM appointments WHERE id=? AND owner_id=?", [id, owner], conn);
       check(appointment, "Agendamento não encontrado.");
       if (appointment.patient_id) await patientFor(owner, appointment.patient_id, conn, true);
       check(!(await one("SELECT 1 FROM clinical_sessions WHERE appointment_id=? AND owner_id=?", [id, owner], conn)),
         "Atualize a situação deste atendimento pela agenda clínica.", 409);
     }
-    if (owner && status !== "cancelled") {
-      await one("SELECT owner_id FROM clinical_profiles WHERE owner_id=? FOR UPDATE", [owner], conn);
+    if (status !== "cancelled") {
       const conflicts = await one(
-        "SELECT 1 FROM appointments a JOIN appointments b ON a.owner_id=b.owner_id AND a.date=b.date AND a.id<>b.id WHERE a.id=? AND a.owner_id=? AND b.status<>'cancelled' AND a.start_time<b.end_time AND b.start_time<a.end_time LIMIT 1",
-        [id, owner],
+        `SELECT 1 FROM appointments a JOIN appointments b ON a.date=b.date AND a.id<>b.id ${owner ? "AND a.owner_id=b.owner_id" : ""}
+         WHERE a.id=? ${owner ? "AND a.owner_id=?" : ""} AND a.status='cancelled' AND b.status<>'cancelled'
+           AND a.start_time<b.end_time AND b.start_time<a.end_time LIMIT 1`,
+        owner ? [id, owner] : [id],
         conn
       );
       if (conflicts) throw new AppError("Já existe uma consulta neste horário.", 409);

@@ -2,7 +2,7 @@ const API_URL = import.meta.env.VITE_API_URL || "/api";
 
 export async function apiRequest(
   path,
-  { method = "GET", token, body, query, raw = false, download = false, headers = {} } = {}
+  { method = "GET", token, body, query, raw = false, download = false, headers = {}, signal } = {}
 ) {
   const isAbsoluteApiUrl = /^https?:\/\//i.test(API_URL);
   const base = API_URL.endsWith("/") ? API_URL.slice(0, -1) : API_URL;
@@ -21,6 +21,7 @@ export async function apiRequest(
 
   const response = await fetch(url.toString(), {
     method,
+    signal,
     credentials: "include",
     headers: {
       "X-Clinic-Request": "1",
@@ -42,10 +43,11 @@ export async function apiRequest(
   }
 
   if (!response.ok) {
-    if (response.status === 401 && token === "cookie" && !path.startsWith("/auth/"))
+    if (response.status === 401 && token === "cookie" && !path.startsWith("/auth/") &&
+        window.dispatchEvent(new Event("before-session-expired", { cancelable: true })))
       window.dispatchEvent(new Event("session-expired"));
     const message = data?.error || "Falha na requisicao";
-    throw Object.assign(new Error(message), { status: response.status });
+    throw Object.assign(new Error(message), { status: response.status, details: data?.details });
   }
 
   return data;

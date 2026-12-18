@@ -1,11 +1,13 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import dayjs from "dayjs";
 import {
   CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, Clock3, Play,
   UserRoundX, Video, X
 } from "lucide-react";
-import { Button } from "../platform/shared";
+import { Button } from "../../ui/Button";
+export { Dialog } from "../../ui/Dialog";
+export { Switcher } from "../../ui/Switcher";
 import { dateLabel, isoDay, root, today } from "./records";
 
 export const WorkspaceContext = createContext(null);
@@ -45,37 +47,6 @@ export function SectionHeading({ title, children }) {
   return <div className="spread v4-section-title"><h2>{title}</h2>{children}</div>;
 }
 
-export function Switcher({ label, value, onChange, items }) {
-  return (
-    <div className="v4-switch" role="group" aria-label={label}>
-      {items.map(([key, name]) => (
-        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>
-          {name}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function Dialog({ title, children, close, drawer = false }) {
-  const dialog = useRef(null);
-  const titleId = useId();
-  useEffect(() => {
-    const element = dialog.current;
-    element.showModal();
-    return () => element.close();
-  }, []);
-  return (
-    <dialog ref={dialog} className={drawer ? "v4-dialog v4-drawer" : "v4-dialog"} aria-labelledby={titleId}
-      onCancel={(event) => { event.preventDefault(); event.stopPropagation(); close(); }}>
-      <div className="spread v4-dialog-header">
-        <h2 id={titleId}>{title}</h2>
-        <button type="button" className="v4-icon-button" onClick={close} aria-label="Fechar"><X aria-hidden="true" /></button>
-      </div>
-      <div className="stack v4-dialog-body">{children}</div>
-    </dialog>
-  );
-}
 
 export function elapsed(start, end = Date.now()) {
   const seconds = Math.max(0, Math.floor((end - start) / 1000));

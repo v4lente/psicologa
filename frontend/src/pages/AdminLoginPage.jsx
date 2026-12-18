@@ -31,10 +31,6 @@ export function AdminLoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    document.title = "Entrar | Thais Coletto";
-  }, []);
-
   async function handleSubmit(event) {
     event.preventDefault();
     setLoading(true);

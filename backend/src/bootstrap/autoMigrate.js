@@ -1,5 +1,6 @@
 import mysql from "mysql2/promise";
 import { env } from "../config/env.js";
+import { ensureBookingSchema } from "./bookingSchema.js";
 
 async function databaseConnectionWithoutSchema() {
   return mysql.createConnection({
@@ -158,12 +159,6 @@ async function ensureBaseIndexes(conn) {
   await ensureIndex(
     conn,
     "appointments",
-    "uk_appointments_slot",
-    "UNIQUE KEY uk_appointments_slot (`date`, start_time)"
-  );
-  await ensureIndex(
-    conn,
-    "appointments",
     "idx_appointments_date",
     "INDEX idx_appointments_date (`date`)"
   );
@@ -227,13 +222,13 @@ async function ensureAppointmentIntegrationColumns(conn) {
   );
 }
 
-export async function runAutoMigrations() {
-  if (!env.autoMigrate) {
+export async function runAutoMigrations({ explicit = false } = {}) {
+  if (!explicit && !env.autoMigrate) {
     console.log("AUTO_MIGRATE=false: migracao automatica desativada.");
     return;
   }
 
-  console.log(`AUTO_MIGRATE=true: verificando schema '${env.dbName}'...`);
+  console.log("Verificando esquema da agenda.");
 
   const connectionNoSchema = await databaseConnectionWithoutSchema();
   try {
@@ -270,6 +265,7 @@ export async function runAutoMigrations() {
     await ensureBaseTables(connection);
     await ensureBaseIndexes(connection);
     await ensureAppointmentIntegrationColumns(connection);
+    await ensureBookingSchema(connection, { platform: await columnExists(connection, "appointments", "owner_id") });
     console.log("Migracao automatica concluida com sucesso.");
   } finally {
     await connection.end();

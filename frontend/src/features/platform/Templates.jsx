@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { EmptyState } from "../../ui/DesignSystem";
-import Editor from "./Editor";
+import RichEditor from "./RichEditor";
 import { api, Button, download, fileAsData, useRequest } from "./shared";
 const sections = {
   header: "Cabeçalho",
@@ -323,7 +323,7 @@ export default function Templates({ admin }) {
               ))}
             </div>
             <h2>{sections[section]}</h2>
-            <Editor
+            <RichEditor
               key={section + record?.version}
               label={sections[section]}
               fields={body.fields}

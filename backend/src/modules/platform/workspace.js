@@ -4,7 +4,8 @@ import { cleanClinicalText } from "./document.js";
 import { requirePdf } from "../clinical-documents/clinical.domain.js";
 import { createAppointment, removeCancelledAppointmentEvent } from "../appointments/appointments.service.js";
 import { createAppointmentSchema } from "../appointments/appointments.schema.js";
-import { appointmentFor, clinicalContext, openRecord, readWorkspace } from "./workspace-data.js";
+import { appointmentFor, clinicalContext, openRecord, readNotes, readPatientPage, readReportShelf, readSchedule,
+  readTemplates, readWorkspace } from "./workspace-data.js";
 
 export const workspace = Router();
 const date = z.string().date().refine((value) => value <= localDay());
@@ -25,19 +26,84 @@ async function checkedAppointment(conn, owner, appointmentId, patientId, write =
 }
 
 workspace.get("/", wrap(async (req, res) => {
-  const query = z.object({ patient: uuid.optional(), appointment: int.optional() }).parse(req.query);
+  const query = z.object({ patient: uuid.optional(), appointment: int.optional(), view: z.enum(["profile", "session", "identity"]).optional(),
+    from: z.string().date().optional(), to: z.string().date().optional() }).refine(({ from, to }) => !from || !to || from <= to).parse(req.query);
   res.json(await transaction((conn) => readWorkspace(req.user.sub, query, conn)));
+}));
+
+workspace.get("/day", wrap(async (req, res) => {
+  res.json(await transaction((conn) => readSchedule(req.user.sub, { day: true }, conn)));
+}));
+
+workspace.get("/active", wrap(async (req, res) => {
+  const owner = req.user.sub;
+  const active = await one(`SELECT s.appointment_id FROM clinical_sessions s JOIN patient_professionals p
+    ON p.patient_id=s.patient_id AND p.owner_id=s.owner_id WHERE s.active_owner=?`, [owner]);
+  if (active) await log(owner, "workspace_active_read", active.appointment_id);
+  res.json({ id: active ? String(active.appointment_id) : null });
+}));
+
+workspace.get("/agenda", wrap(async (req, res) => {
+  const range = z.object({ from: z.string().date(), to: z.string().date() })
+    .refine(({ from, to }) => from <= to && Date.parse(to) - Date.parse(from) <= 42 * 86400000).parse(req.query);
+  res.json(await transaction((conn) => readSchedule(req.user.sub, range, conn)));
+}));
+
+workspace.get("/patients", wrap(async (req, res) => {
+  const query = z.object({ q: z.string().max(120).default(""), status: z.enum(["all", "active", "archived"]).default("all"),
+    page: int.default(1), limit: int.refine((value) => value <= 50).default(25) }).parse(req.query);
+  res.json(await transaction((conn) => readPatientPage(req.user.sub, query, conn)));
+}));
+
+workspace.get("/patients/:id/identity", wrap(async (req, res) => {
+  const owner = req.user.sub;
+  const id = uuid.parse(req.params.id);
+  res.json(await transaction(async (conn) => {
+    const { name, socialName, birth, archived } = await patientFor(owner, id, conn);
+    const history = await one("SELECT 1 FROM appointments WHERE owner_id=? AND patient_id=? AND status='completed' LIMIT 1", [owner, id], conn);
+    await log(owner, "workspace_identity_read", id, conn);
+    return { id, name, social: socialName, birth, archived, hasHistory: Boolean(history) };
+  }));
+}));
+
+workspace.get("/patients/:id/visits", wrap(async (req, res) => {
+  const owner = req.user.sub;
+  const id = uuid.parse(req.params.id);
+  res.json(await transaction(async (conn) => {
+    await patientFor(owner, id, conn);
+    await log(owner, "workspace_patient_visits_read", id, conn);
+    return rows(`SELECT id,DATE_FORMAT(date,'%Y-%m-%d') AS date,TIME_FORMAT(start_time,'%H:%i') AS time
+      FROM appointments WHERE owner_id=? AND patient_id=? ORDER BY date DESC,start_time DESC`, [owner, id], conn);
+  }));
+}));
+
+workspace.get("/appointments/:id/contact", wrap(async (req, res) => {
+  const owner = req.user.sub;
+  const id = int.parse(req.params.id);
+  res.json(await transaction(async (conn) => {
+    const visit = await appointmentFor(owner, id, conn);
+    check(visit && !visit.patientId);
+    const { email, phone } = await one("SELECT email,phone FROM appointments WHERE id=?", [id], conn);
+    await log(owner, "workspace_contact_read", id, conn);
+    return { name: visit.guest, email, phone };
+  }));
+}));
+
+workspace.get("/reports", wrap(async (req, res) => {
+  res.json(await transaction((conn) => readReportShelf(req.user.sub, conn)));
+}));
+
+workspace.get("/templates", wrap(async (req, res) => {
+  res.json({ templates: await readTemplates(req.user.sub) });
 }));
 
 workspace.get("/patients/:id/timeline", wrap(async (req, res) => {
   const patient = uuid.parse(req.params.id);
   const { from, to } = z.object({ from: z.string().date().optional(), to: z.string().date().optional() })
     .refine(({ from, to }) => !from || !to || from <= to).parse(req.query);
-  const data = await transaction((conn) => readWorkspace(req.user.sub, { patient }, conn));
+  const data = await transaction((conn) => readWorkspace(req.user.sub, { patient, from, to, view: "profile" }, conn));
   const eventCollections = ["appointments", "progress", "documents", "plans", "milestones"];
-  res.json(Object.fromEntries(eventCollections.map((key) => [key, data[key].filter((item) =>
-    item.patientId === patient && (!from || item.date >= from) && (!to || item.date <= to)
-  )])));
+  res.json(Object.fromEntries(eventCollections.map((key) => [key, data[key]])));
 }));
 
 workspace.post("/appointments", wrap(async (req, res) => {
@@ -96,6 +162,15 @@ workspace.post("/appointments/:id/state", wrap(async (req, res) => {
   });
   if (status === "cancelled") await removeCancelledAppointmentEvent(owner, id);
   res.sendStatus(204);
+}));
+
+workspace.get("/appointments/:id/notes", wrap(async (req, res) => {
+  const owner = req.user.sub;
+  const id = int.parse(req.params.id);
+  res.json(await transaction(async (conn) => {
+    check(await appointmentFor(owner, id, conn));
+    return readNotes(owner, id, conn);
+  }));
 }));
 
 workspace.put("/appointments/:id/notes", wrap(async (req, res) => {

@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { db } from "../config/db.js";
 import { env } from "../config/env.js";
 import { migratePatientCare } from "./migrate-patient-care.js";
+import { ensureBookingSchema } from "../bootstrap/bookingSchema.js";
 
 export async function migratePlatform({ includePatientCare = true } = {}) {
   const [[owner]] = await db.query(
@@ -60,19 +61,7 @@ export async function migratePlatform({ includePatientCare = true } = {}) {
     const [existing] = await db.query("SHOW INDEX FROM " + table + " WHERE Key_name=?", [name]);
     if (!existing.length) await db.query("ALTER TABLE " + table + " ADD INDEX " + name + "(" + cols + ")");
   }
-  const [reserved] = await db.query("SHOW COLUMNS FROM appointments LIKE 'reserved_start'");
-  if (!reserved.length)
-    await db.query(
-      "ALTER TABLE appointments ADD COLUMN reserved_start TIME GENERATED ALWAYS AS (IF(status='cancelled',NULL,start_time)) STORED"
-    );
-  const [ix] = await db.query("SHOW INDEX FROM appointments WHERE Key_name='uk_appointments_slot'");
-  if (!ix.some((row) => row.Column_name === "reserved_start")) {
-    await db.query(
-      "ALTER TABLE appointments " +
-        (ix.length ? "DROP INDEX uk_appointments_slot, " : "") +
-        "ADD UNIQUE KEY uk_appointments_slot(owner_id,date,reserved_start)"
-    );
-  }
+  await ensureBookingSchema(db, { platform: true });
   if (includePatientCare) await migratePatientCare();
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

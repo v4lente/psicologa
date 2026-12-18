@@ -5,7 +5,8 @@ import {
   FilePenLine, FileText, MapPin, Plus, Users, Video
 } from "lucide-react";
 import { EmptyState } from "../../ui/DesignSystem";
-import { dateLabel, isPending, ordered, root, today } from "./records";
+import { preloadRichEditor } from "../platform/RichEditor";
+import { agendaSelection, dateLabel, isPending, ordered, root, today } from "./records";
 import {
   ActionLink, Avatar, Button, CalendarGrid, DateNavigation, MeetLink, SectionHeading,
   Status, Switcher, Timer, useWorkspace
@@ -27,7 +28,8 @@ export function AppointmentRow({ item, showDate = false, returnTo }) {
       <div className="v4-person">
         <Avatar name={name} tone={data.patients.indexOf(person) + 1} />
         <div>
-          {person ? <Link className="v4-person-name" to={root + "/pacientes/" + person.id}>{name}</Link> : <strong>{name}</strong>}
+          {person ? <Link className="v4-person-name" to={root + "/pacientes/" + person.id}
+            state={{ returnTo }}>{name}</Link> : <strong>{name}</strong>}
           <small>{item.mode === "Online" ? <Video aria-hidden="true" /> : item.mode === "Presencial" && <MapPin aria-hidden="true" />}
             {item.mode}{!person && " · Agendado pelo site"}
           </small>
@@ -39,7 +41,7 @@ export function AppointmentRow({ item, showDate = false, returnTo }) {
         {editable && item.status === "scheduled" && <Button disabled={busy} onClick={() => changeAppointment(item, "confirmed")}>Confirmar</Button>}
         {editable && item.status === "confirmed" && <Button onClick={() => open("reception", { item })}>Receber paciente</Button>}
         {editable && item.status === "waiting" && <Button primary onClick={() => open("reception", { item })}>Iniciar atendimento</Button>}
-        {item.status === "inSession" && <ActionLink primary to={inSession(item)} state={{ returnTo }}>Retomar atendimento</ActionLink>}
+        {item.status === "inSession" && <ActionLink primary to={inSession(item)} state={{ returnTo }} onClick={preloadRichEditor}>Retomar atendimento</ActionLink>}
         {item.status === "completed" && (editable || record) && <ActionLink to={inSession(item)} state={{ returnTo }}>{record?.finalized ? "Consultar evolução" : "Registrar evolução"}</ActionLink>}
         {editable && ["cancelled", "noShow"].includes(item.status) && <Button onClick={() => open("appointment", { item, patientId: item.patientId })}>Reagendar</Button>}
         {optional && (
@@ -67,7 +69,7 @@ export function AppointmentList({ items, showDate, returnTo }) {
 export function Day({ name }) {
   const { data, open } = useWorkspace();
   const [waitingOnly, setWaitingOnly] = useState(false);
-  const day = today();
+  const day = data.day || today();
   const appointments = data.appointments.filter((appointment) => appointment.date === day);
   const waiting = appointments.filter(({ status }) => status === "waiting");
   const active = data.appointments.find(({ status }) => status === "inSession");
@@ -119,7 +121,7 @@ export function Day({ name }) {
           </div>
           <div className="v4-active-actions">
             <Timer start={active.startedAt} />
-            <ActionLink to={inSession(active)}>Retomar atendimento <ArrowRight aria-hidden="true" /></ActionLink>
+            <ActionLink to={inSession(active)} onClick={preloadRichEditor}>Retomar atendimento <ArrowRight aria-hidden="true" /></ActionLink>
           </div>
         </section>
       )}
@@ -129,7 +131,7 @@ export function Day({ name }) {
             <Link className="btn btn-text" to={agendaUrl}>Ver agenda <ArrowRight aria-hidden="true" /></Link>
           </SectionHeading>
           {waitingOnly && <div><Button onClick={() => setWaitingOnly(false)}>Ver todas as consultas</Button></div>}
-          <AppointmentList items={waitingOnly ? waiting : appointments} />
+          <AppointmentList items={waitingOnly ? waiting : appointments} returnTo={root} />
         </section>
         <section className="panel v4-list-panel stack" id="pendencias">
           <SectionHeading title="Pendências clínicas" />
@@ -164,11 +166,7 @@ export function Day({ name }) {
 export function Agenda() {
   const { data, open } = useWorkspace();
   const [params, setParams] = useSearchParams();
-  const requestedDate = params.get("data");
-  const requestedView = params.get("vista");
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || "") &&
-    Number.isFinite(Date.parse(requestedDate)) ? requestedDate : today();
-  const view = ["day", "week", "month"].includes(requestedView) ? requestedView : "week";
+  const { date, view } = agendaSelection(params);
   const setDate = (next) => setParams({ data: next, vista: view }, { replace: true });
   const setView = (next) => setParams({ data: date, vista: next }, { replace: true });
   const returnTo = agendaUrl + "?" + new URLSearchParams({ data: date, vista: view });
