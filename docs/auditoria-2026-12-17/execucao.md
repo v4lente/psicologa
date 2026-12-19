@@ -40,6 +40,6 @@ Na reserva, a tentativa é identificada em memória por um identificador aleató
 
 ## Homologação e publicação
 
-Antes de promover, confirme os recursos em uso na hospedagem e o índice efetivo. Use o [roteiro de migração e promoção](../../README.md#migração-e-promoção-da-versão) com uma cópia restaurada. Compare amostras antigas de `published_at` com o horário originalmente pretendido. O código não executa uma conversão em massa das datas já gravadas.
+Antes de promover, confirme os recursos em uso na hospedagem e o índice efetivo. Use o [roteiro de migração e promoção](../implantacao.md#migração-e-promoção-da-versão) com uma cópia restaurada. Compare amostras antigas de `published_at` com o horário originalmente pretendido. O código não executa uma conversão em massa das datas já gravadas.
 
 O domínio configurado na aplicação não resolveu por DNS no ambiente de validação. Redirecionamentos do domínio preferencial, inspeção de URL, imagem social e respostas na hospedagem ficaram pendentes. A matriz HTTP foi reproduzida localmente. A revisão dos textos sobre serviços, modalidades e próximo passo depende da profissional. O acervo público usa o campo já existente de conteúdo completo.
