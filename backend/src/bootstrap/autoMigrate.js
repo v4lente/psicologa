@@ -1,22 +1,14 @@
 import mysql from "mysql2/promise";
-import { env } from "../config/env.js";
+import { databaseConnectionOptions, env } from "../config/env.js";
 import { ensureBookingSchema } from "./bookingSchema.js";
 
 async function databaseConnectionWithoutSchema() {
-  return mysql.createConnection({
-    host: env.dbHost,
-    port: env.dbPort,
-    user: env.dbUser,
-    password: env.dbPassword
-  });
+  return mysql.createConnection(databaseConnectionOptions);
 }
 
 async function databaseConnectionWithSchema() {
   return mysql.createConnection({
-    host: env.dbHost,
-    port: env.dbPort,
-    user: env.dbUser,
-    password: env.dbPassword,
+    ...databaseConnectionOptions,
     database: env.dbName
   });
 }

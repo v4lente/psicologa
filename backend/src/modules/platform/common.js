@@ -8,7 +8,7 @@ import { decodeClinicalKey, encrypt, decrypt } from "../clinical-documents/clini
 export { db, env, AppError, z };
 export { transaction } from "../../shared/db/transaction.js";
 export { asyncHandler as wrap } from "../../shared/utils/asyncHandler.js";
-export const uuid = z.string().uuid(),
+export const uuid = z.guid(),
   int = z.coerce.number().int().positive().safe();
 export const digest = (v) => createHash("sha256").update(v).digest();
 export const secret = () => randomBytes(32).toString("base64url");

@@ -95,3 +95,21 @@ export const env = {
   whatsappDefaultCountryCode: process.env.WHATSAPP_DEFAULT_COUNTRY_CODE || "55",
   autoMigrate: process.env.AUTO_MIGRATE === "true"
 };
+
+const databaseCa = process.env.DB_TLS_CA_BASE64;
+const databasePublicKey = process.env.DB_SERVER_PUBLIC_KEY_BASE64;
+
+export const databaseConnectionOptions = {
+  host: env.dbHost,
+  port: env.dbPort,
+  user: env.dbUser,
+  password: env.dbPassword,
+  ...(process.env.DB_TLS === "true" || databaseCa ? {
+    ssl: {
+      rejectUnauthorized: true,
+      verifyIdentity: true,
+      ...(databaseCa ? { ca: Buffer.from(databaseCa, "base64") } : {})
+    }
+  } : {}),
+  ...(databasePublicKey ? { serverPublicKey: Buffer.from(databasePublicKey, "base64") } : {})
+};

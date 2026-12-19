@@ -4,6 +4,10 @@
 
 Consulte o [plano de ação priorizado](docs/auditoria-2026-12-17/README.md) e o [diagnóstico com evidências e revisão técnica](docs/auditoria-2026-12-17/diagnostico.md). A análise cobre o site público, o painel administrativo, o portal do paciente e a área clínica até a revisão `dd28b2f`.
 
+## Segurança das dependências
+
+Consulte a [auditoria de pacotes de 19/12/2026](docs/seguranca-dependencias.md) para conferir as versões corrigidas, os testes, a configuração de autenticação do MySQL e o procedimento de publicação na Hostinger.
+
 ## Visão geral
 
 Projeto full-stack com arquitetura modular, separado em `frontend` e `backend`, com:

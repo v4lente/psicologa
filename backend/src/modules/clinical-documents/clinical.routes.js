@@ -25,7 +25,7 @@ import { makeReportPdf } from "./clinical.pdf.js";
 import { activeCase, audit, touch } from "./clinical.repository.js";
 import { transaction } from "../../shared/db/transaction.js";
 
-const uuid = z.string().uuid();
+const uuid = z.guid();
 const previewFile = fileURLToPath(new URL("./professional-preview.json", import.meta.url));
 const whole = z.coerce.number().int().min(1).max(4294967295);
 const binaries = Object.freeze({ original: "frozen_pdf", assinado: "signed_pdf", recibo: "receipt_pdf" });
@@ -179,7 +179,7 @@ export function createClinicalRoutes() {
         version: whole,
         revision: whole,
         report: env.platform
-          ? reportSchema.extend({ values: z.record(z.unknown()).optional() })
+          ? reportSchema.extend({ values: z.record(z.string(), z.unknown()).optional() })
           : reportSchema
       })
       .strict()

@@ -16,7 +16,7 @@ const field = z
 const item = z
   .object({
     type: z.string(),
-    attrs: z.record(z.unknown()).optional(),
+    attrs: z.record(z.string(), z.unknown()).optional(),
     marks: z
       .array(
         z
@@ -156,7 +156,7 @@ export async function cleanTemplate(input) {
       category: z.string().trim().min(1).max(100),
       description: z.string().max(600).default(""),
       fields: z.array(field).max(60),
-      sections: z.record(z.unknown())
+      sections: z.record(z.string(), z.unknown())
     })
     .parse(input);
   const keys = new Set([...Object.keys(sample), ...body.fields.map((f) => f.key)]);

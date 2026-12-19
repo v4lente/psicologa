@@ -4,6 +4,7 @@ import test from "node:test";
 import { decodeClinicalKey, decrypt, encrypt, reportSchema, requireComplete, requirePdf, requireTransition, sha256 } from "../src/modules/clinical-documents/clinical.domain.js";
 import { makeReportPdf } from "../src/modules/clinical-documents/clinical.pdf.js";
 import { createAppointmentSchema } from "../src/modules/appointments/appointments.schema.js";
+import { contentSchema } from "../src/modules/content/content.schema.js";
 
 const key = randomBytes(32);
 const report = {
@@ -46,7 +47,17 @@ test("generates a PDF, paginates long reports and rejects non-PDF uploads", asyn
 test("public appointment schema strips any submitted notes", () => {
   const safe = createAppointmentSchema.parse({
     patientName: "Cliente Exemplo", email: "example@example.test", phone: "51999990000",
-    date: "2027-01-02", startTime: "10:00", notes: "não persistir"
+    date: "2027-01-02", startTime: "10:00", notes: "não persistir",
+    operationId: "11111111-1111-1111-1111-111111111111"
   });
   assert.equal(Object.hasOwn(safe, "notes"), false);
+  assert.equal(safe.operationId, "11111111-1111-1111-1111-111111111111");
+});
+
+test("content validation accepts the compact timezone offset used before Zod 4", () => {
+  const content = contentSchema.parse({
+    title: "Título fictício", excerpt: "Resumo de exemplo", body: "Texto fictício com mais de trinta caracteres.",
+    publishedAt: "2026-12-19T12:30:00-0300"
+  });
+  assert.equal(content.publishedAt, "2026-12-19T12:30:00-03:00");
 });

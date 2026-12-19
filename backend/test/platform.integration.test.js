@@ -30,7 +30,8 @@ test(
     const { fixture, cookie } = await import("../test-support/platform-fixture.js");
     const { rows, one, db, env, seal, reveal } = await import("../src/modules/platform/common.js");
     const { invite } = await import("../src/modules/platform/accounts.js");
-    const { sections } = await import("../src/modules/platform/document.js");
+    const { cleanImage, sections } = await import("../src/modules/platform/document.js");
+    const { default: sharp } = await import("sharp");
     const { app } = await import("../src/app.js");
     t.after(() => db.end());
     const { migratePatientCare } = await import("../src/scripts/migrate-patient-care.js");
@@ -181,6 +182,16 @@ test(
       { type: "image", attrs: { src: "https://example.test/image", width: 120 } }
     ];
     await request(admin, models, malformed, 422);
+    for (const format of ["png", "jpeg", "webp"]) {
+      const image = await sharp({ create: { width: 1200, height: 900, channels: 3, background: "white" } })
+        .toFormat(format).toBuffer();
+      const normalized = await cleanImage(`data:image/${format};base64,${image.toString("base64")}`);
+      const metadata = await sharp(Buffer.from(normalized.split(",")[1], "base64")).metadata();
+      assert.equal(metadata.format, "png");
+      assert.equal(metadata.width, 1100);
+      assert.ok(metadata.height <= 900);
+    }
+    await assert.rejects(cleanImage("data:image/png;base64,AAAA"), { statusCode: 422 });
     const { id: templateId } = await request(admin, models, template, 201);
     await request(pro, library + "/" + templateId, null, 404);
     await request(
@@ -238,14 +249,16 @@ test(
     const setup = await request("", "/auth/activation", { token });
     const otp = new TOTP({ secret: setup.key }),
       password = randomUUID();
-    await request("", "/auth/activate", { token, password, code: otp.generate() }, 204);
+    const activatedAt = Date.now();
+    const activationCode = otp.generate({ timestamp: activatedAt });
+    await request("", "/auth/activate", { token, password, code: activationCode }, 204);
     await request("", "/auth/activation", { token }, 410);
-    await request("", "/auth/login", { email, password, code: otp.generate() }, 401);
+    await request("", "/auth/login", { email, password, code: activationCode }, 401);
     const session = (
       await request("", "/auth/login", {
         email,
         password,
-        code: otp.generate({ timestamp: Date.now() + 30000 })
+        code: otp.generate({ timestamp: activatedAt + 30000 })
       })
     ).split(";")[0];
     assert.match(session, /^clinic=/);

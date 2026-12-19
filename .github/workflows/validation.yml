@@ -21,6 +21,11 @@ jobs:
             frontend/package-lock.json
             qa/package-lock.json
       - run: npm --prefix backend ci
+      - name: Auditar dependências dos três projetos
+        run: |
+          npm --prefix backend audit --audit-level=high
+          npm --prefix frontend audit --audit-level=high
+          npm --prefix qa audit --audit-level=high
       - run: npm --prefix backend run build
       - run: npm --prefix backend test
       - run: npm --prefix qa ci
@@ -86,6 +91,12 @@ jobs:
             frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: Configurar chave RSA do servidor de testes MySQL
+        if: matrix.database == 'mysql:8.4'
+        run: |
+          key=$(docker exec '${{ job.services.database.id }}' cat /var/lib/mysql/public_key.pem | base64 -w 0)
+          test -n "$key"
+          echo "DB_SERVER_PUBLIC_KEY_BASE64=$key" >> "$GITHUB_ENV"
       - name: Criar chave efêmera dos dados fictícios
         run: echo "CLINICAL_ENCRYPTION_KEY=$(node -p 'require("node:crypto").randomBytes(32).toString("base64")')" >> "$GITHUB_ENV"
       - name: Laudos
