@@ -64,7 +64,6 @@ jobs:
       NODE_ENV: test
       VITE_API_URL: /api
       DB_HOST: 127.0.0.1
-      DB_PORT: ${{ job.services.database.ports[3306] }}
       DB_USER: root
       DB_PASSWORD: ci-db-password
       DB_NAME: v2_test_ready
@@ -82,6 +81,12 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: Configurar porta do banco de testes
+        env:
+          DB_SERVICE_PORT: ${{ job.services.database.ports['3306'] }}
+        run: |
+          test -n "$DB_SERVICE_PORT"
+          echo "DB_PORT=$DB_SERVICE_PORT" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
